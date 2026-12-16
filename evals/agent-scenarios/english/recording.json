@@ -1,0 +1,37 @@
+{
+  "kind": "scripted",
+  "model": "guion-manual",
+  "prompt_version": "agent-v3",
+  "responses": [
+    {
+      "tool_calls": [
+        {
+          "name": "investigate_alert",
+          "arguments": {
+            "alert_path": "alert.json",
+            "log_paths": [
+              "auth.log"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "content": "The case {INC:1} is inconclusive: there were failed logins for operador ({EV:1})."
+    },
+    {
+      "tool_calls": [
+        {
+          "name": "generate_report",
+          "arguments": {
+            "format": "docx",
+            "language": "en"
+          }
+        }
+      ]
+    },
+    {
+      "content": "The report was saved as a Word document."
+    }
+  ]
+}

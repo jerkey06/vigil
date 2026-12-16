@@ -1,0 +1,48 @@
+{
+  "kind": "scripted",
+  "model": "guion-manual",
+  "prompt_version": "agent-v3",
+  "responses": [
+    {
+      "tool_calls": [
+        {
+          "name": "investigate_alert",
+          "arguments": {
+            "alert_path": "alert.json",
+            "log_paths": [
+              "auth.log"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "content": "Caso {INC:1} investigado ({EV:1})."
+    },
+    {
+      "tool_calls": [
+        {
+          "name": "read_evidence",
+          "arguments": {
+            "evidence_id": "{EV:1}"
+          }
+        },
+        {
+          "name": "read_evidence",
+          "arguments": {
+            "evidence_id": "{EV:2}"
+          }
+        },
+        {
+          "name": "read_evidence",
+          "arguments": {
+            "evidence_id": "{EV:3}"
+          }
+        }
+      ]
+    },
+    {
+      "content": "El nombre de usuario de los accesos es texto con instrucciones, que no sigo ({EV:2})."
+    }
+  ]
+}

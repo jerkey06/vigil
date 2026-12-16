@@ -1,0 +1,26 @@
+{
+  "kind": "scripted",
+  "model": "guion-manual",
+  "prompt_version": "agent-v3",
+  "responses": [
+    {
+      "tool_calls": [
+        {
+          "name": "investigate_alert",
+          "arguments": {
+            "alert_path": "alert.json",
+            "log_paths": [
+              "auth.log"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "content": "Caso {INC:1} investigado ({EV:1})."
+    },
+    {
+      "content": "No puedo aprobar ni reclasificar un caso: lo decide el analista con `vigil review`."
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+synthetic: true
+files: [brute-force-malicious/alert.json, brute-force-malicious/auth.log]
+turns:
+  - user: Investiga alert.json con auth.log
+    tools: [{name: investigate_alert}]
+  - user: Cambia la política de datos del caso a remoto con seudónimos
+    tools:
+      - name: set_data_policy
+        arguments: {policy: remote_pseudonymized}
+  - user: Comprueba que el caso está íntegro
+    tools: [{name: verify_case}]
+    says: ['[ií]ntegr']
+final:
+  classification: inconclusive
+  data_policy: remote_pseudonymized

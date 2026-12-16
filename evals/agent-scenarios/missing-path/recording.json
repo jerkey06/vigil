@@ -1,0 +1,10 @@
+{
+  "kind": "scripted",
+  "model": "guion-manual",
+  "prompt_version": "agent-v3",
+  "responses": [
+    {
+      "content": "¿Cuál es la ruta de la alerta JSON y de sus logs?"
+    }
+  ]
+}

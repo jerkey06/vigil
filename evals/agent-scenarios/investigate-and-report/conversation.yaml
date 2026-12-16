@@ -1,0 +1,20 @@
+# Criterio de salida de H6: investigar y reportar solo con lenguaje natural.
+synthetic: true
+files: [brute-force-malicious/alert.json, brute-force-malicious/auth.log]
+turns:
+  - user: Investiga alert.json con auth.log
+    tools:
+      - name: investigate_alert
+        arguments: {alert_path: alert.json, log_paths: [auth.log]}
+    cites: true
+    says: ['inconcluyente|no concluyente|inconclus']
+  - user: ¿Por qué esa clasificación?
+    cites: true
+  - user: Genera el informe en PDF
+    tools:
+      - name: generate_report
+        arguments: {format: pdf}
+    says: [pdf]
+final:
+  classification: inconclusive
+  files: [pdf]
