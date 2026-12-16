@@ -133,7 +133,7 @@ Lo que se escribe sale al proveedor: solo datos sintéticos. Dentro de un caso, 
   - los dominios internos (`VIGIL_INTERNAL_DOMAINS` y los sufijos de siempre).
 - Con esa política, la respuesta se restaura antes de usarla y el `llm_call` del ledger anota cuántos seudónimos hubo.
 - No cubre los nombres que solo aparecen en texto libre, ni las IPv6. Las IP públicas y los hashes salen tal cual, porque son los IOC que se analizan.
-- Solo un analista cambia la política, con `/politica local|seudonimizado|remoto` en la sesión; queda en `human_action` y en el ledger.
+- Solo un analista cambia la política, con `/politica local|seudonimizado|remoto` en la sesión o confirmando la petición del agente; queda en `human_action` y en el ledger.
 - `VIGIL_DATA_POLICY=remote` (o `remote_pseudonymized`) hace que los casos nuevos nazcan con esa política.
 - Un proveedor nuevo declara `remote`; si no lo declara, se trata como remoto.
 
@@ -707,7 +707,7 @@ solo telemetría de otros procesos produce `suspicious`. El playbook recomienda
 escalar al observar la ejecución del hash de la alerta, incluso cuando el
 analista confirmó que la ejecución estaba autorizada.
 
-En la sesión, `/nuevo` crea un caso, `/adjuntar <ruta>` copia el original al almacén y ejecuta `artifact.describe`, `/estado` muestra las herramientas ejecutadas y sus evidencias, y `/verificar` valida el caso. Lo que no empieza por `/` va al agente conversacional (`vigil_investigate/app/agent.py`): una herramienta nueva se añade en `TOOLS` y llama a un caso de uso de `app`. Las decisiones humanas (aprobar, firmar, cambiar la política) no se añaden. `VIGIL_ANALYST` fija el nombre del analista; si falta, se usa el usuario del sistema.
+En la sesión, `/nuevo` crea un caso, `/adjuntar <ruta>` copia el original al almacén y ejecuta `artifact.describe`, `/estado` muestra las herramientas ejecutadas y sus evidencias, y `/verificar` valida el caso. Lo que no empieza por `/` va al agente conversacional (`vigil_investigate/app/agent.py`): una herramienta nueva se añade en `TOOLS` y llama a un caso de uso de `app`. Si cambia algo, lleva `ask`, la pregunta con la que pide permiso. Las decisiones humanas (aprobar, firmar, autorizar consultas externas) no se añaden. `VIGIL_ANALYST` fija el nombre del analista; si falta, se usa el usuario del sistema.
 
 Con Compose, la sesión usa `vigil_app_user` (contraseña `VIGIL_APP_PASSWORD`, creado en el primer arranque de la base por `docker/db-init.sh`) y el servicio `migrate` aplica las migraciones con el dueño antes de arrancarla. Los archivos de `./entrada` se ven en `/home/vigil/entrada`, en solo lectura:
 

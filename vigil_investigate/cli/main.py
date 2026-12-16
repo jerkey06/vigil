@@ -222,7 +222,7 @@ class Session:
         self.agent.analyst = _analyst()  # /config puede haberlo cambiado
         before = self.case_id
         try:
-            reply = self.agent.ask(text, _show_agent_tool)
+            reply = self.agent.ask(text, _show_agent_tool, _confirm)
         finally:
             if self.case_id != before:
                 console.print(
@@ -409,6 +409,17 @@ def session() -> None:
                 break
     finally:
         ws.close()
+
+
+def _confirm(question: str) -> bool:
+    """Permiso para una acción del agente. Enter, Ctrl-C o el fin de la entrada son un no."""
+    console.print(Text(f"? {question}", style="yellow"))
+    try:
+        answer = console.input(tr("  ¿Lo autorizas? (s/N) "), markup=False)
+    except (EOFError, KeyboardInterrupt):
+        console.print()
+        return False
+    return answer.strip().lower() in ("s", "si", "sí", "y", "yes")
 
 
 def _show_agent_tool(name: str, error: str | None) -> None:

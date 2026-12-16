@@ -407,5 +407,13 @@
  "No existe la evidencia {evidence_id} en el caso {case_id}": "Evidence {evidence_id} does not exist in case {case_id}",
  "Caso activo: {case_id}": "Active case: {case_id}",
  "⚠ La respuesta cita evidencias que no existen en el caso: {ids}": "⚠ The answer cites evidence that does not exist in the case: {ids}",
- "error: {error}": "error: {error}"
+ "error: {error}": "error: {error}",
+ "El usuario no lo ha autorizado": "The user did not authorize it",
+ "Crear un caso nuevo": "Create a new case",
+ "Adjuntar {path} al caso {case_id}": "Attach {path} to case {case_id}",
+ "Investigar {files} en un caso nuevo (política de datos: {policy})": "Investigate {files} in a new case (data policy: {policy})",
+ "Cambiar la política de datos de {case_id}: de {current} a {policy}": "Change the data policy of {case_id}: from {current} to {policy}",
+ ". Los datos del caso y esta conversación podrán salir a un modelo remoto": ". The case data and this conversation may go to a remote model",
+ "Generar el informe de {case_id} ({format}, {language}) en {folder}": "Generate the report for {case_id} ({format}, {language}) in {folder}",
+ "  ¿Lo autorizas? (s/N) ": "  Do you allow it? (y/N) "
 }

@@ -71,6 +71,7 @@ def _text(messages) -> str:
 def ws(conn, tmp_path, monkeypatch):
     monkeypatch.setenv("VIGIL_DATA_POLICY", "")
     monkeypatch.setenv("VIGIL_INTEL_PROVIDERS", "")
+    monkeypatch.setenv("VIGIL_AGENT_PERMISSIONS", "auto")  # los permisos, en su sección
     conn.execute(sa.text("SET LOCAL ROLE vigil_app"))
     return FakeWorkspace(conn, ArtifactStore(tmp_path / "store"))
 
@@ -82,6 +83,7 @@ def test_human_decisions_are_not_tools():
     assert set(TOOLS) == {
         "create_case", "open_case", "list_cases", "attach_file", "investigate_alert",
         "case_status", "read_evidence", "verify_case", "generate_report",
+        "set_data_policy",
     }  # fmt: skip
 
 
@@ -325,3 +327,121 @@ def test_session_talks_and_shares_the_case_with_the_commands(ws, conn, monkeypat
     assert "[red]listo[/red]" in res.output  # el markup del modelo no se interpreta
     assert f"{case_id}: íntegro" in res.output
     assert "cita evidencias que no existen en el caso: EV-000000000000" in res.output
+
+
+# --- Permisos y confirmaciones (H6-12) ---
+
+
+def test_every_tool_is_a_read_or_asks():
+    reads = {name for name, tool in TOOLS.items() if tool.ask is None}
+    assert reads == {"open_case", "list_cases", "case_status", "read_evidence", "verify_case"}
+    assert [name for name, tool in TOOLS.items() if tool.always_ask] == ["set_data_policy"]
+
+
+class Human:
+    """Responde a cada pregunta y las guarda."""
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
+        self.asked = []
+
+    def __call__(self, question):
+        self.asked.append(question)
+        return self.answers.pop(0)
+
+
+@pytest.mark.parametrize("mode", ["", "ask", "AUTO", "otra cosa"])
+def test_changes_need_permission(ws, conn, monkeypatch, mode):
+    monkeypatch.setenv("VIGIL_AGENT_PERMISSIONS", mode)
+    before = len(cases.list_cases(conn))
+    script = Script([INVESTIGATE], "no lo hago", [INVESTIGATE], "hecho")
+    agent = Agent(ws, "ana", script)
+    human = Human(False, True)
+    errors = []
+    agent.ask(f"investiga {PATHS}", lambda n, e: errors.append(e), human)
+    assert errors == ["El usuario no lo ha autorizado"]
+    assert agent.case_id is None and len(cases.list_cases(conn)) == before
+    assert _last(script.seen[-1])["ok"] is False
+
+    agent.ask("ahora sí", confirm=human)  # un no vale para ese mensaje, no para siempre
+    assert agent.case_id is not None
+    assert human.asked[0] == human.asked[1]
+    assert str(demo.ALERT) in human.asked[0] and str(demo.LOG) in human.asked[0]
+    assert "política de datos: local" in human.asked[0]
+
+
+def test_reads_run_without_asking(ws, conn, monkeypatch):
+    monkeypatch.setenv("VIGIL_AGENT_PERMISSIONS", "ask")
+    case_id = cases.open_case(conn, "ana").id
+    reads = [("open_case", {"case_id": case_id}), ("case_status", {}), ("verify_case", {})]
+    errors = []
+    Agent(ws, "ana", Script([*reads, ("list_cases", {})], "ok")).ask(
+        "mira", lambda n, e: errors.append(e), Human()
+    )
+    assert errors == [None] * 4
+
+
+def test_without_anyone_to_ask_nothing_changes(ws, conn, monkeypatch):
+    monkeypatch.setenv("VIGIL_AGENT_PERMISSIONS", "ask")
+    agent = Agent(ws, "ana", Script([("create_case", {})], "no"))
+    agent.ask("crea un caso")
+    assert agent.case_id is None
+
+
+def test_a_refusal_is_not_asked_again_in_the_same_message(ws, conn, tmp_path, monkeypatch):
+    monkeypatch.setenv("VIGIL_AGENT_PERMISSIONS", "ask")
+    one, two = tmp_path / "a.txt", tmp_path / "b.txt"
+    one.write_text("a")
+    two.write_text("b")
+    first, second = ("attach_file", {"path": str(one)}), ("attach_file", {"path": str(two)})
+    agent = Agent(ws, "ana", Script([first], [first, second], "ok"))
+    agent.case_id = cases.open_case(conn, "ana").id
+    human = Human(False, True)
+    agent.ask(f"adjunta {one} y {two}", confirm=human)
+    assert len(human.asked) == 2
+    assert [a.name for a in cases.case_status(conn, agent.case_id).artifacts] == ["b.txt"]
+
+
+def test_invalid_actions_fail_before_asking(ws, conn, monkeypatch):
+    monkeypatch.setenv("VIGIL_AGENT_PERMISSIONS", "ask")
+    script = Script(
+        [("attach_file", {"path": "/etc/hostname"}), ("generate_report", {"format": "exe"})], "no"
+    )
+    agent = Agent(ws, "ana", script)
+    agent.case_id = cases.open_case(conn, "ana").id
+    errors = []
+    agent.ask("adjunta algo", lambda n, e: errors.append(e), Human())  # Human() no responde nada
+    assert "no ha escrito la ruta" in errors[0] and errors[1]
+
+
+def test_changing_the_policy_asks_even_in_auto(ws, conn):
+    change = ("set_data_policy", {"policy": "remote"})
+    agent = Agent(ws, "ana", Script([change], "no", [change], "sí"))
+    agent.case_id = cases.open_case(conn, "ana").id
+    agent.ask("pon la política en remoto")  # sin nadie que confirme
+    assert cases.case_status(conn, agent.case_id).case.data_policy is DataPolicy.LOCAL
+
+    human = Human(True)
+    agent.ask("hazlo", confirm=human)
+    assert "de local a remote" in human.asked[0] and "modelo remoto" in human.asked[0]
+    assert cases.case_status(conn, agent.case_id).case.data_policy is DataPolicy.REMOTE
+    changed = [
+        e for e in ledger.entries(conn, agent.case_id) if e.entry_type == "data_policy_changed"
+    ]
+    assert [(e.content["by"], e.content["reason"]) for e in changed] == [
+        ("ana", "pedido al agente y confirmado en la sesión")
+    ]
+
+
+def test_session_asks_before_acting(ws, conn, monkeypatch):
+    _use(monkeypatch, ws)
+    monkeypatch.setenv("VIGIL_AGENT_PERMISSIONS", "ask")
+    create = [("create_case", {})]
+    script = Script(create, "uno", create, "dos", create, "tres")
+    monkeypatch.setattr(agent_app, "provider_from_env", lambda: script)
+    res = _session(["crea", "", "crea", "s", "/verificar", "crea"])  # Enter, sí y fin de entrada
+    assert res.exit_code == 0, res.output
+    assert res.output.count("? Crear un caso nuevo") == 3
+    assert res.output.count("¿Lo autorizas? (s/N)") == 3
+    assert res.output.count("Caso activo: ") == 1
+    assert res.output.count("El usuario no lo ha autorizado") == 2

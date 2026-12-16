@@ -80,10 +80,14 @@ def open_case(
 
 
 def set_data_policy(
-    conn: Connection, case_id: str, data_policy: DataPolicy, analyst: str
+    conn: Connection,
+    case_id: str,
+    data_policy: DataPolicy,
+    analyst: str,
+    reason: str | None = None,
 ) -> Investigation:
     _writable(conn, case_id)
-    return policy.set_policy(conn, case_id, data_policy, analyst)
+    return policy.set_policy(conn, case_id, data_policy, analyst, reason)
 
 
 def list_cases(conn: Connection, limit: int = 50) -> list[Investigation]:
