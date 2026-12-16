@@ -475,6 +475,15 @@ def _show_report(report: verify_app.VerifyReport) -> None:
                 tr("  versión final firmada con {signed_by}", signed_by=report.signed_by),
                 markup=False,
             )
+        if report.agent_actions:
+            console.print(
+                tr(
+                    "  {n} acciones del agente, todas con la petición que las originó",
+                    n=len(report.agent_actions),
+                ),
+                markup=False,
+                highlight=False,
+            )
     else:
         console.print(
             tr(

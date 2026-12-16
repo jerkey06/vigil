@@ -425,6 +425,11 @@ herramienta que usa y guarda los informes en la carpeta actual, sin sobrescribir
   o `/config`, lo hablado hasta entonces tampoco se envía; si se lo pides al agente y lo confirmas,
   sí.
 
+- **Registro:** con un caso abierto, tu petición y cada herramienta que usa el agente quedan en el
+  ledger del caso: qué hizo, con qué argumentos, si lo autorizaste y cómo acabó, también si lo
+  rechazaste. Las contraseñas y claves reconocibles se ocultan, pero no escribas secretos en el
+  chat: el ledger no se puede borrar.
+
 También hay comandos, como `/nuevo`, `/abrir <caso>`, `/politica local|seudonimizado|remoto` y
 `/config`; `/ayuda` los lista.
 
@@ -449,6 +454,9 @@ vigil keygen ~/.config/vigil/firma.pem
 export VIGIL_SIGNING_KEY=~/.config/vigil/firma.pem
 vigil verify INC-00142        # cadena del ledger, originales, versión final y firma
 ```
+
+`vigil verify` comprueba también que cada acción del agente lleve a la petición que la originó, y
+`--json` las lista en `agent_actions`.
 
 Quien solo audita necesita la clave pública (`VIGIL_SIGNING_PUBLIC_KEY=firma.pem.pub`).
 
