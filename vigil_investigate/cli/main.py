@@ -225,7 +225,7 @@ class Session:
         self.agent.analyst = _analyst()  # /config puede haberlo cambiado
         before = self.case_id
         try:
-            reply = self.agent.ask(text, _show_agent_tool, _confirm)
+            reply = self.agent.ask(text, _show_agent_tool, _confirm, _show_destination)
         finally:
             if self.case_id != before:
                 console.print(
@@ -429,6 +429,17 @@ def _confirm(question: str) -> bool:
     return answer.strip().lower() in ("s", "si", "sí", "y", "yes")
 
 
+def _show_destination(to: agent.Destination) -> None:
+    host = to.host or "?"
+    if not to.remote:
+        where = tr("en esta máquina ({host})", host=host)
+    elif to.pseudonymized:
+        where = tr("sale a {host}, con seudónimos", host=host)
+    else:
+        where = tr("sale a {host}, sin seudónimos", host=host)
+    console.print(_plain(f"→ {to.model} · {where}"), style="yellow" if to.remote else "dim")
+
+
 def _show_agent_tool(name: str, error: str | None) -> None:
     # El nombre lo propone el modelo y el error puede incluir datos de un archivo.
     status = tr("error: {error}", error=error) if error else "ok"
@@ -463,6 +474,15 @@ def _show_report(report: verify_app.VerifyReport) -> None:
             console.print(
                 tr("  versión final firmada con {signed_by}", signed_by=report.signed_by),
                 markup=False,
+            )
+        if report.agent_actions:
+            console.print(
+                tr(
+                    "  {n} acciones del agente, todas con la petición que las originó",
+                    n=len(report.agent_actions),
+                ),
+                markup=False,
+                highlight=False,
             )
     else:
         console.print(

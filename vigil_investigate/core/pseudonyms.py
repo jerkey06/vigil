@@ -32,7 +32,9 @@ _EMAIL = re.compile(
 )
 _IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.]|\.\d)")
 _DOMAIN = re.compile(r"(?<![\w.@/-])(?:[a-z0-9-]{1,63}\.)+[a-z]{2,63}(?![\w-]|\.\w)", re.IGNORECASE)
-_TOKEN = re.compile(r"\b(?:USER|HOST|EMAIL|IP|DOMAIN)-\d+\b")
+# El comienzo de palabra cuenta también tras un escape de JSON: en "\\nana", la "n" no es del nombre.
+_ESCAPED = r"(?<=\\[nrtbf])|(?<=\\u[0-9a-f]{4})"
+_TOKEN = re.compile(rf"(?:\b|{_ESCAPED})(?:USER|HOST|EMAIL|IP|DOMAIN)-\d+\b")
 
 
 def known_entities(conn: Connection, case_id: str) -> dict[str, str]:
@@ -71,7 +73,8 @@ class Pseudonymizer:
         forms = sorted(self._kind, key=len, reverse=True)  # el más largo primero
         self._known = (
             re.compile(
-                r"(?<![\w@-])(?:" + "|".join(re.escape(f) for f in forms) + r")(?![\w@-])",
+                rf"(?:(?<![\w@-])|{_ESCAPED})"
+                r"(?:" + "|".join(re.escape(f) for f in forms) + r")(?![\w@-])",
                 re.IGNORECASE,
             )
             if forms

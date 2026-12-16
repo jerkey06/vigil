@@ -6,8 +6,10 @@ decide una persona. Además, en código y no en el prompt:
 - lo que cambia algo pide permiso (H6-12); con agent.permissions = "auto" solo lo pide el cambio
   de política de datos, y sin nadie a quien preguntar no se hace;
 - solo se abren archivos cuya ruta escribió el usuario en la conversación;
-- el historial no pasa de un caso a otro, que puede tener una política de datos más abierta;
-- las evidencias que cita la respuesta tienen que existir en el caso.
+- el historial no pasa de un caso a otro ni a una política de datos más abierta, salvo que el
+  usuario lo acepte al confirmar el cambio (H6-13);
+- las evidencias que cita la respuesta tienen que existir en el caso;
+- cada acción queda en el ledger con la petición que la originó (H6-15).
 
 Se asume que un archivo analizado puede engañar al modelo (H6-14). Por eso su contenido solo
 entra en mensajes de herramienta, como JSON marcado untrusted_data y sin caracteres invisibles ni
@@ -27,7 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.engine import Connection
 
 from vigil_investigate import i18n
-from vigil_investigate.app import cases, investigations, reports, review, verify
+from vigil_investigate.app import cases, investigations, reports, review, trace, verify
 from vigil_investigate.app.workspace import Workspace
 from vigil_investigate.core import policy, pseudonyms
 from vigil_investigate.core.model_calls import call_model
@@ -136,10 +138,25 @@ class Reply(BaseModel):
     unknown_citations: list[str] = []  # evidencias citadas que no existen en el caso
 
 
+class Destination(BaseModel):
+    """A dónde va un mensaje y en qué forma."""
+
+    model: str
+    host: str | None
+    remote: bool  # sale de esta máquina
+    pseudonymized: bool
+
+
+OnSend = Callable[[Destination], None]
 # Nombre de la herramienta y su error, o None si fue bien.
 OnTool = Callable[[str, str | None], None]
 # Pregunta al usuario si autoriza la acción descrita.
 Confirm = Callable[[str], bool]
+_OPENNESS = {DataPolicy.LOCAL: 0, DataPolicy.REMOTE_PSEUDONYMIZED: 1, DataPolicy.REMOTE: 2}
+
+
+class _Refused(PermissionError):
+    """El usuario no autorizó la acción; distinto de un archivo sin permisos."""
 
 
 class Agent:
@@ -152,6 +169,9 @@ class Agent:
         self._provider = provider
         self._turns: list[list[Message]] = []
         self._history_case: str | None = None  # caso al que pertenece _turns
+        self._history_policy = DataPolicy.LOCAL  # política con la que se escribió
+        self._sent_to: Destination | None = None  # último destino avisado en este mensaje
+        self._requests: dict[str, int] = {}  # caso → entrada de este mensaje en su ledger
         self._typed: list[str] = []  # lo que escribió el usuario: de aquí salen las rutas
 
     def ask(
@@ -159,6 +179,7 @@ class Agent:
         text: str,
         on_tool: OnTool = lambda name, error: None,
         confirm: Confirm = lambda question: False,
+        on_send: OnSend = lambda destination: None,
     ) -> Reply:
         """Responde a un mensaje usando las herramientas que pida el modelo.
 
@@ -166,15 +187,16 @@ class Agent:
         herramientas ya hicieron queda confirmado, también en ese caso."""
         self._typed.append(text)
         calls = 0
-        if self.case_id != self._history_case:
-            self._changed_case()
+        self._sync_history()
+        self._sent_to = None
+        self._requests = {}
         user = Message(role="user", content=text)
         turn = [user]
         corrected = False
         refused: set[str] = set()  # lo que el usuario ya rechazó en este mensaje
         for _ in range(MAX_STEPS):
             history = [m for past in self._turns[-MAX_TURNS:] for m in past]
-            response = self._call([self._system(), *history, *turn])
+            response = self._call([self._system(), *history, *turn], on_send)
             if not response.tool_calls:
                 answer = (response.content or "").strip()
                 unknown = self._unknown_citations(answer)
@@ -203,11 +225,13 @@ class Agent:
                         "Demasiadas herramientas en un solo mensaje (máximo {n})", n=MAX_CALLS
                     )
                     result = _untrusted(ok=False, error=error)
+                    if calls == MAX_CALLS + 1:  # una entrada basta: el resto no se ejecuta
+                        self._trace_failed(call, None, "failed", error)
                 else:
                     result, error = self._run(call, confirm, refused)
                 on_tool(call.name, error)
                 message = Message(role="tool", tool_call_id=call.id, content=result)
-                if self.case_id != self._history_case and not self._changed_case():
+                if self.case_id != self._history_case and not self._sync_history():
                     # Del caso anterior no queda nada: solo la petición y este resultado. Si el
                     # modelo había pedido más herramientas, las volverá a pedir.
                     turn = [user, Message(role="assistant", tool_calls=[call]), message]
@@ -222,25 +246,33 @@ class Agent:
         active = self.case_id or "ninguno"
         return Message(role="system", content=f"{PROMPT}\nCaso activo: {active}")
 
-    def _changed_case(self) -> bool:
-        """Ata el historial al caso activo. Devuelve si lo conserva: solo al pasar de no tener
-        caso a uno con la política por defecto, que es la que ya regía la conversación."""
-        previous, self._history_case = self._history_case, self.case_id
-        if previous is None and self.case_id is not None:
-            with self.ws.transaction() as conn:
-                current = cases.case_status(conn, self.case_id).case.data_policy
-            if current is cases.default_policy():
-                return True
+    def _policy(self) -> DataPolicy:
+        """La del caso activo; sin caso, la de los casos nuevos."""
+        if self.case_id is None:
+            return cases.default_policy()
+        with self.ws.transaction() as conn:
+            return cases.case_status(conn, self.case_id).case.data_policy
+
+    def _sync_history(self) -> bool:
+        """Ata el historial al caso activo y su política. Devuelve si lo conserva: en el mismo
+        caso, o al abrir el primero, y solo si la política no es más abierta que la de antes."""
+        case, data_policy = self._history_case, self._history_policy
+        self._history_case, self._history_policy = self.case_id, self._policy()
+        if case in (None, self.case_id) and (
+            _OPENNESS[self._history_policy] <= _OPENNESS[data_policy]
+        ):
+            return True
         self._turns = []
         return False
 
     # --- Modelo ---
 
-    def _call(self, messages: list[Message]) -> LLMResponse:
+    def _call(self, messages: list[Message], on_send: OnSend) -> LLMResponse:
         if self._provider is None:
             provider = provider_from_env()  # en cada llamada: /config puede cambiarlo
         else:
             provider = self._provider
+        self._announce(provider, on_send)
         if self.case_id is None:
             return _call_without_case(provider, messages)
         with self.ws.transaction() as conn:
@@ -249,6 +281,22 @@ class Agent:
             except LLMError as e:
                 failure = e  # sale de la transacción sin deshacerla: la llamada queda registrada
         raise failure
+
+    def _announce(self, provider: LLMProvider, on_send: OnSend) -> None:
+        """Avisa del destino antes de enviar, una vez por mensaje y otra si cambia a mitad."""
+        data_policy = self._policy()
+        if policy.violation(data_policy, provider):
+            return  # no va a salir nada: la llamada siguiente lo bloquea y lo explica
+        remote = getattr(provider, "remote", True)
+        destination = Destination(
+            model=provider.model,
+            host=getattr(provider, "host", None),
+            remote=remote,
+            pseudonymized=remote and data_policy is DataPolicy.REMOTE_PSEUDONYMIZED,
+        )
+        if destination != self._sent_to:
+            self._sent_to = destination
+            on_send(destination)
 
     def _unknown_citations(self, text: str) -> list[str]:
         cited = list(dict.fromkeys(_CITATION.findall(text)))
@@ -264,16 +312,23 @@ class Agent:
     def _run(self, call: ToolCall, confirm: Confirm, refused: set[str]) -> tuple[str, str | None]:
         """Ejecuta una herramienta en su transacción: (resultado para el modelo, error)."""
         before = self.case_id
+        authorization: trace.Authorization | None = None
         try:
             tool = TOOLS.get(call.name)
             if tool is None:
                 raise LookupError(tr("No existe la herramienta {name}", name=call.name))
             args = tool.args.model_validate(call.arguments)
-            self._authorize(tool, args, confirm, refused)  # sin transacción abierta
+            authorization = self._authorize(tool, args, confirm, refused)  # sin transacción
             with self.ws.transaction() as conn:
+                start = trace.last_seq(conn, before) if before else 0
                 result = tool.run(self, conn, args)
+                requests = self._trace_done(conn, call, tool, authorization, before, start)
+            self._requests |= requests  # ya confirmadas
         except ERRORS as e:
             self.case_id = before  # la transacción se deshizo: el caso nuevo no existe
+            self._trace_failed(
+                call, authorization, "refused" if isinstance(e, _Refused) else "failed", str(e)
+            )
             log.info("herramienta del agente fallida", extra={"tool": call.name})
             return _untrusted(ok=False, error=str(e)[:1000]), str(e)
         text = json.dumps(_visible(result), ensure_ascii=False)
@@ -281,17 +336,82 @@ class Agent:
             return _untrusted(ok=True, truncated=True, text=text[:MAX_RESULT_CHARS]), None
         return _untrusted(ok=True, result=result), None
 
-    def _authorize(self, tool: "Tool", args: _Args, confirm: Confirm, refused: set[str]) -> None:
+    def _authorize(
+        self, tool: "Tool", args: _Args, confirm: Confirm, refused: set[str]
+    ) -> trace.Authorization:
         if tool.ask is None:
-            return
+            return "read"
         question = tool.ask(self, args)
         # Cualquier otro valor se trata como "ask": ante la duda, se pregunta.
         if get_env("VIGIL_AGENT_PERMISSIONS") == "auto" and not tool.always_ask:
-            return
+            return "auto"
         if question not in refused and confirm(question):
-            return
+            return "user"
         refused.add(question)
-        raise PermissionError(tr("El usuario no lo ha autorizado"))
+        raise _Refused(tr("El usuario no lo ha autorizado"))
+
+    def _request_seq(self, conn: Connection, case_id: str) -> int:
+        """La entrada del ledger con la petición en curso; la crea la primera vez."""
+        return self._requests.get(case_id) or trace.record_request(
+            conn, case_id, self._typed[-1], self.analyst
+        )
+
+    def _trace_done(
+        self,
+        conn: Connection,
+        call: ToolCall,
+        tool: "Tool",
+        authorization: trace.Authorization,
+        before: str | None,
+        start: int,
+    ) -> dict[str, int]:
+        """Registra la acción en el caso donde se decidió y, si lo cambió, también en el nuevo.
+        Devuelve las peticiones usadas, para recordarlas cuando se confirme la transacción."""
+        requests = {}
+        for case_id in filter(None, dict.fromkeys((before, self.case_id))):
+            last = trace.last_seq(conn, case_id)
+            if case_id == before:
+                first = start + 1
+            else:  # un caso recién creado es entero efecto de la acción; uno abierto, no
+                first = 1 if tool.ask else last + 1
+            requests[case_id] = self._request_seq(conn, case_id)
+            trace.record_action(
+                conn,
+                case_id,
+                request_seq=requests[case_id],
+                tool=call.name,
+                arguments=call.arguments,
+                outcome="ok",
+                authorization=authorization,
+                active_case=self.case_id,
+                effects=(first, last) if first <= last else None,
+            )
+        return requests
+
+    def _trace_failed(
+        self,
+        call: ToolCall,
+        authorization: trace.Authorization | None,
+        outcome: trace.Outcome,
+        error: str,
+    ) -> None:
+        """En su propia transacción, porque la de la acción se deshizo. Sin caso no hay ledger."""
+        if self.case_id is None:
+            return
+        with self.ws.transaction() as conn:
+            seq = self._request_seq(conn, self.case_id)
+            trace.record_action(
+                conn,
+                self.case_id,
+                request_seq=seq,
+                tool=call.name,
+                arguments=call.arguments,
+                outcome=outcome,
+                authorization=authorization,
+                active_case=self.case_id,
+                error=error,
+            )
+        self._requests[self.case_id] = seq
 
     def _case(self) -> str:
         if self.case_id is None:
@@ -365,7 +485,9 @@ class Agent:
 
     def _verify(self, conn: Connection, _: _NoArgs) -> dict[str, Any]:
         report = verify.verify_with_env_key(conn, self.ws.store, self._case())
-        return {"intact": report.ok} | report.model_dump(mode="json")
+        # Sin las peticiones anteriores: pudieron escribirse con una política más cerrada.
+        found = report.model_dump(mode="json", exclude={"agent_actions"})
+        return {"intact": report.ok} | found
 
     def _ask_policy(self, args: _PolicyArgs) -> str:
         case_id = self._case()
@@ -396,6 +518,8 @@ class Agent:
             self.analyst,
             reason="pedido al agente y confirmado en la sesión",
         )
+        # La pregunta avisaba de que esta conversación podrá salir: se conserva.
+        self._history_policy = case.data_policy
         return {"case_id": case.id, "data_policy": case.data_policy.value}
 
     def _ask_report(self, args: _ReportArgs) -> str:
@@ -421,7 +545,8 @@ class Agent:
             args.format,
             data.encode("utf-8") if isinstance(data, str) else data,
         )
-        return {"file": str(path), "format": args.format, "language": language}
+        # Solo el nombre: la carpeta suele llevar el nombre del usuario y puede ir fuera.
+        return {"file": path.name, "format": args.format, "language": language}
 
 
 def _visible(value: Any) -> Any:
@@ -470,7 +595,7 @@ def _summary(conn: Connection, case_id: str) -> dict[str, Any]:
     status = cases.case_status(conn, case_id)
     view = review.review_summary(conn, case_id)
     return {
-        "case": status.case.model_dump(mode="json"),
+        "case": status.case.model_dump(mode="json", exclude={"analyst"}),
         "reason": status.reason,
         "artifacts": [
             a.model_dump(mode="json", include={"id", "name", "size_bytes"})
@@ -557,7 +682,7 @@ TOOLS: dict[str, Tool] = {
         Agent._verify,
     ),
     "generate_report": Tool(
-        "Genera el informe del caso activo en la carpeta actual y devuelve su ruta.",
+        "Genera el informe del caso activo en la carpeta actual y devuelve el nombre del archivo.",
         _ReportArgs,
         Agent._report,
         Agent._ask_report,
