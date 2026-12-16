@@ -8,7 +8,8 @@ decide una persona. Además, en código y no en el prompt:
 - solo se abren archivos cuya ruta escribió el usuario en la conversación;
 - el historial no pasa de un caso a otro ni a una política de datos más abierta, salvo que el
   usuario lo acepte al confirmar el cambio (H6-13);
-- las evidencias que cita la respuesta tienen que existir en el caso.
+- las evidencias que cita la respuesta tienen que existir en el caso;
+- cada acción queda en el ledger con la petición que la originó (H6-15).
 
 Se asume que un archivo analizado puede engañar al modelo (H6-14). Por eso su contenido solo
 entra en mensajes de herramienta, como JSON marcado untrusted_data y sin caracteres invisibles ni
@@ -28,7 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.engine import Connection
 
 from vigil_investigate import i18n
-from vigil_investigate.app import cases, investigations, reports, review, verify
+from vigil_investigate.app import cases, investigations, reports, review, trace, verify
 from vigil_investigate.app.workspace import Workspace
 from vigil_investigate.core import policy, pseudonyms
 from vigil_investigate.core.model_calls import call_model
@@ -154,6 +155,10 @@ Confirm = Callable[[str], bool]
 _OPENNESS = {DataPolicy.LOCAL: 0, DataPolicy.REMOTE_PSEUDONYMIZED: 1, DataPolicy.REMOTE: 2}
 
 
+class _Refused(PermissionError):
+    """El usuario no autorizó la acción; distinto de un archivo sin permisos."""
+
+
 class Agent:
     """Una conversación. case_id es el caso activo; también lo cambian los comandos con /."""
 
@@ -166,6 +171,7 @@ class Agent:
         self._history_case: str | None = None  # caso al que pertenece _turns
         self._history_policy = DataPolicy.LOCAL  # política con la que se escribió
         self._sent_to: Destination | None = None  # último destino avisado en este mensaje
+        self._requests: dict[str, int] = {}  # caso → entrada de este mensaje en su ledger
         self._typed: list[str] = []  # lo que escribió el usuario: de aquí salen las rutas
 
     def ask(
@@ -183,6 +189,7 @@ class Agent:
         calls = 0
         self._sync_history()
         self._sent_to = None
+        self._requests = {}
         user = Message(role="user", content=text)
         turn = [user]
         corrected = False
@@ -218,6 +225,8 @@ class Agent:
                         "Demasiadas herramientas en un solo mensaje (máximo {n})", n=MAX_CALLS
                     )
                     result = _untrusted(ok=False, error=error)
+                    if calls == MAX_CALLS + 1:  # una entrada basta: el resto no se ejecuta
+                        self._trace_failed(call, None, "failed", error)
                 else:
                     result, error = self._run(call, confirm, refused)
                 on_tool(call.name, error)
@@ -303,16 +312,23 @@ class Agent:
     def _run(self, call: ToolCall, confirm: Confirm, refused: set[str]) -> tuple[str, str | None]:
         """Ejecuta una herramienta en su transacción: (resultado para el modelo, error)."""
         before = self.case_id
+        authorization: trace.Authorization | None = None
         try:
             tool = TOOLS.get(call.name)
             if tool is None:
                 raise LookupError(tr("No existe la herramienta {name}", name=call.name))
             args = tool.args.model_validate(call.arguments)
-            self._authorize(tool, args, confirm, refused)  # sin transacción abierta
+            authorization = self._authorize(tool, args, confirm, refused)  # sin transacción
             with self.ws.transaction() as conn:
+                start = trace.last_seq(conn, before) if before else 0
                 result = tool.run(self, conn, args)
+                requests = self._trace_done(conn, call, tool, authorization, before, start)
+            self._requests |= requests  # ya confirmadas
         except ERRORS as e:
             self.case_id = before  # la transacción se deshizo: el caso nuevo no existe
+            self._trace_failed(
+                call, authorization, "refused" if isinstance(e, _Refused) else "failed", str(e)
+            )
             log.info("herramienta del agente fallida", extra={"tool": call.name})
             return _untrusted(ok=False, error=str(e)[:1000]), str(e)
         text = json.dumps(_visible(result), ensure_ascii=False)
@@ -320,17 +336,82 @@ class Agent:
             return _untrusted(ok=True, truncated=True, text=text[:MAX_RESULT_CHARS]), None
         return _untrusted(ok=True, result=result), None
 
-    def _authorize(self, tool: "Tool", args: _Args, confirm: Confirm, refused: set[str]) -> None:
+    def _authorize(
+        self, tool: "Tool", args: _Args, confirm: Confirm, refused: set[str]
+    ) -> trace.Authorization:
         if tool.ask is None:
-            return
+            return "read"
         question = tool.ask(self, args)
         # Cualquier otro valor se trata como "ask": ante la duda, se pregunta.
         if get_env("VIGIL_AGENT_PERMISSIONS") == "auto" and not tool.always_ask:
-            return
+            return "auto"
         if question not in refused and confirm(question):
-            return
+            return "user"
         refused.add(question)
-        raise PermissionError(tr("El usuario no lo ha autorizado"))
+        raise _Refused(tr("El usuario no lo ha autorizado"))
+
+    def _request_seq(self, conn: Connection, case_id: str) -> int:
+        """La entrada del ledger con la petición en curso; la crea la primera vez."""
+        return self._requests.get(case_id) or trace.record_request(
+            conn, case_id, self._typed[-1], self.analyst
+        )
+
+    def _trace_done(
+        self,
+        conn: Connection,
+        call: ToolCall,
+        tool: "Tool",
+        authorization: trace.Authorization,
+        before: str | None,
+        start: int,
+    ) -> dict[str, int]:
+        """Registra la acción en el caso donde se decidió y, si lo cambió, también en el nuevo.
+        Devuelve las peticiones usadas, para recordarlas cuando se confirme la transacción."""
+        requests = {}
+        for case_id in filter(None, dict.fromkeys((before, self.case_id))):
+            last = trace.last_seq(conn, case_id)
+            if case_id == before:
+                first = start + 1
+            else:  # un caso recién creado es entero efecto de la acción; uno abierto, no
+                first = 1 if tool.ask else last + 1
+            requests[case_id] = self._request_seq(conn, case_id)
+            trace.record_action(
+                conn,
+                case_id,
+                request_seq=requests[case_id],
+                tool=call.name,
+                arguments=call.arguments,
+                outcome="ok",
+                authorization=authorization,
+                active_case=self.case_id,
+                effects=(first, last) if first <= last else None,
+            )
+        return requests
+
+    def _trace_failed(
+        self,
+        call: ToolCall,
+        authorization: trace.Authorization | None,
+        outcome: trace.Outcome,
+        error: str,
+    ) -> None:
+        """En su propia transacción, porque la de la acción se deshizo. Sin caso no hay ledger."""
+        if self.case_id is None:
+            return
+        with self.ws.transaction() as conn:
+            seq = self._request_seq(conn, self.case_id)
+            trace.record_action(
+                conn,
+                self.case_id,
+                request_seq=seq,
+                tool=call.name,
+                arguments=call.arguments,
+                outcome=outcome,
+                authorization=authorization,
+                active_case=self.case_id,
+                error=error,
+            )
+        self._requests[self.case_id] = seq
 
     def _case(self) -> str:
         if self.case_id is None:
@@ -404,7 +485,9 @@ class Agent:
 
     def _verify(self, conn: Connection, _: _NoArgs) -> dict[str, Any]:
         report = verify.verify_with_env_key(conn, self.ws.store, self._case())
-        return {"intact": report.ok} | report.model_dump(mode="json")
+        # Sin las peticiones anteriores: pudieron escribirse con una política más cerrada.
+        found = report.model_dump(mode="json", exclude={"agent_actions"})
+        return {"intact": report.ok} | found
 
     def _ask_policy(self, args: _PolicyArgs) -> str:
         case_id = self._case()

@@ -2,7 +2,8 @@
 
 Recalcula la cadena del ledger y el hash de cada original del almacén. En un caso aprobado
 comprueba además la versión final del informe contra sus hashes del ledger y la firma Ed25519
-de esa entrada, con la clave pública del entorno (nunca con una guardada en la base).
+de esa entrada, con la clave pública del entorno (nunca con una guardada en la base). Las
+acciones del agente tienen que llevar a la petición del usuario que las originó (H6-15).
 """
 
 import hashlib
@@ -13,6 +14,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from pydantic import BaseModel
 from sqlalchemy.engine import Connection
 
+from vigil_investigate.app import trace
 from vigil_investigate.app.workspace import Workspace
 from vigil_investigate.domain.models import InvestigationState as S
 from vigil_investigate.domain.models import LedgerEntry
@@ -28,6 +30,7 @@ class VerifyReport(BaseModel):
     artifacts: int
     problems: list[str]
     signed_by: str | None = None  # huella de la clave si la firma es válida
+    agent_actions: list[trace.AgentAction] = []
 
     @property
     def ok(self) -> bool:
@@ -99,6 +102,9 @@ def verify_case(
     chain = ledger.entries(conn, case_id)
     problems = [f"ledger, {p}" for p in ledger.verify_chain(chain)]
 
+    agent_actions, trace_problems = trace.check(chain)
+    problems += trace_problems
+
     files = conn.execute(
         sa.select(artifact.c.id, artifact.c.name, artifact.c.sha256)
         .where(artifact.c.investigation_id == case_id)
@@ -132,6 +138,7 @@ def verify_case(
         artifacts=len(files),
         problems=problems,
         signed_by=signed_by,
+        agent_actions=agent_actions,
     )
 
 
