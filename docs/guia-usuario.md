@@ -412,8 +412,9 @@ saves reports in the current directory without overwriting existing files.
 - **Data policy:** the active case's policy determines whether the model can receive the
   conversation. Without an open case, and for cases opened by the agent, `general.data_policy`
   applies. With `local`, a remote provider such as OpenRouter is blocked.
-- **Model destination:** before each response, VIGIL shows which model receives the message and whether it leaves the machine. For example: `→ llama3.1:8b · on this machine (127.0.0.1)` or `→ openai/gpt-4o-mini · sent to openrouter.ai with pseudonyms`. Under the pseudonymized policy, known case users and hosts, email addresses, IP addresses, and internal domains are pseudonymized. A name typed only in chat is sent as-is.
-- **Case changes:** a conversation about one case is not passed to another. If you open the data policy with `/politica` or `/config`, the conversation up to that point is not sent either. If you ask the agent to change it and confirm, the conversation is sent.
+- **Case changes:** a conversation about one case is not passed to another case.
+
+- **Activity log:** With a case open, your request and every tool the agent uses are recorded in the case ledger: what it did, the arguments, whether you authorized it, and how it ended, including rejected actions. Recognizable passwords and keys are redacted, but do not enter secrets in chat; the ledger cannot be deleted.
 
 Other commands include `/nuevo`, `/abrir <case>`, `/politica local|seudonimizado|remoto`, and
 `/config`; `/ayuda` lists them.
@@ -439,6 +440,9 @@ vigil keygen ~/.config/vigil/signing.pem
 export VIGIL_SIGNING_KEY=~/.config/vigil/signing.pem
 vigil verify INC-00142        # ledger chain, originals, final version, and signature
 ```
+
+`vigil verify` also checks that each agent action links back to the request that originated it.
+Use `--json` to list these actions under `agent_actions`.
 
 Auditors need only the public key (`VIGIL_SIGNING_PUBLIC_KEY=signing.pem.pub`).
 
