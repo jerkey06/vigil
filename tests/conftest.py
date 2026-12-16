@@ -11,6 +11,7 @@ import sqlalchemy as sa
 from alembic import command
 from alembic.config import Config
 
+from vigil_investigate import i18n
 from vigil_investigate.storage.tables import investigation
 
 CASE_ID = "INC-TEST-1"
@@ -23,6 +24,8 @@ def _no_user_config(tmp_path, monkeypatch):
 
     monkeypatch.setenv("VIGIL_CONFIG_FILE", str(tmp_path / "sin-config.toml"))
     monkeypatch.setattr(config, "loaded", set())
+    yield
+    i18n.set_language(i18n.DEFAULT)  # una prueba en inglés no tiñe a las demás
 
 
 class MemoryKeyring(keyring.backend.KeyringBackend):

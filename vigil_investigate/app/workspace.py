@@ -8,13 +8,14 @@ import sqlalchemy as sa
 from sqlalchemy.engine import Connection
 
 from vigil_investigate.evidence.store import ArtifactStore
+from vigil_investigate.i18n import tr
 from vigil_investigate.settings import get_env
 
 
 def required_env(name: str) -> str:
     value = get_env(name)
     if not value:
-        raise RuntimeError(f"Falta la variable de entorno {name}")
+        raise RuntimeError(tr("Falta la variable de entorno {name}", name=name))
     return value
 
 
@@ -38,7 +39,9 @@ class Workspace:
                 yield conn
         except sa.exc.OperationalError as e:
             detail = str(e.orig).splitlines()[0] if e.orig else type(e).__name__
-            raise RuntimeError(f"No se pudo conectar a la base de datos: {detail}") from None
+            raise RuntimeError(
+                tr("No se pudo conectar a la base de datos: {detail}", detail=detail)
+            ) from None
 
     def close(self) -> None:
         self.engine.dispose()

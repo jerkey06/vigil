@@ -149,10 +149,18 @@ y lo guarda. Por debajo, todo se configura con variables de entorno o, salvo los
 | `VIGIL_SIGNING_PUBLIC_KEY` | Clave pública para verificar sin la privada |
 | `VIGIL_API_TOKEN` | Token de la API local (§8) |
 | `VIGIL_LOG_LEVEL`, `VIGIL_LOG_FILE` | Logs estructurados (WARNING y stderr por omisión) |
-| `VIGIL_LANGUAGE` | Idioma: `es` (por omisión) o `en`; la interfaz lo seguirá con H6-10 |
+| `VIGIL_LANGUAGE` | Idioma de la interfaz y, por omisión, de los informes: `es` (por omisión) o `en` |
 | `VIGIL_THEME` | Apariencia: `auto`, `dark`, `light` o `plain` (sin color); se aplica con H6-20 |
 
 Las claves de API nunca se guardan en la base ni aparecen en los logs.
+
+**Idioma.** Mensajes, preguntas, ayuda (`--help`) y diagnóstico salen en el idioma de
+`general.language`. El asistente cambia de idioma en cuanto se elige, y `vigil config set
+general.language en` lo cambia al momento. Siguen en español los nombres de los comandos de la
+sesión (`/nuevo`, `/abrir`…), los estados de los casos (`ANALIZADA`…), las opciones en español de
+`review` (`--aprobar`, también en inglés como `--approve`), lo que guarda el caso (motivos y
+huecos de telemetría) y algunos errores de las capas internas. Los textos traducidos están en
+`vigil_investigate/locales/en.json`: la clave es el texto en español.
 
 ### Asistente `vigil init`
 
@@ -365,6 +373,8 @@ vigil report INC-00142 --format pdf --language es --output informe.pdf
 vigil report INC-00142 --format docx --language en --output report.docx
 vigil report INC-00142                                   # JSON validado
 ```
+
+Sin `--language`, el informe sale en el idioma de la interfaz (`general.language`).
 
 El informe tiene las 15 secciones del PRD y desactiva los IOC en PDF y DOCX (`hxxp`, `[.]`).
 Si una afirmación no tiene evidencia válida, no se exporta. Un caso aprobado se exporta siempre

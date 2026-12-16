@@ -12,6 +12,7 @@ from vigil_investigate.domain.assessment import AssessmentResult
 from vigil_investigate.domain.models import Investigation
 from vigil_investigate.domain.models import InvestigationState as S
 from vigil_investigate.evidence import ledger, signing
+from vigil_investigate.i18n import tr
 from vigil_investigate.reporting.models import ReportWarning
 from vigil_investigate.reporting.validation import (
     ReportValidationError,
@@ -86,7 +87,11 @@ def decide_case(
     case = states.get(conn, case_id)
     if case.state not in (S.ANALIZADA, S.EN_REVISION):
         raise states.TransitionError(
-            f"El caso {case_id} está {case.state}: solo se revisa un caso analizado"
+            tr(
+                "El caso {case_id} está {state}: solo se revisa un caso analizado",
+                case_id=case_id,
+                state=case.state,
+            )
         )
     validate_report(*([reports.build_incident_report(conn, case_id)] * 2))
     signer = signer or signing.private_key_from_env()  # antes de cambiar nada

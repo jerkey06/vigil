@@ -26,6 +26,7 @@ from vigil_investigate.domain.models import Artifact, DataPolicy, Investigation,
 from vigil_investigate.domain.models import InvestigationState as S
 from vigil_investigate.evidence import ledger
 from vigil_investigate.evidence.store import ArtifactStore
+from vigil_investigate.i18n import tr
 from vigil_investigate.llm.base import LLMProvider, Message
 from vigil_investigate.observability import log_context
 from vigil_investigate.playbooks.schema import StepSelection, load_playbook
@@ -60,7 +61,7 @@ def default_policy() -> DataPolicy:
         return DataPolicy(raw)
     except ValueError:
         raise ValueError(
-            f"VIGIL_DATA_POLICY debe ser local, remote_pseudonymized o remote: {raw!r}"
+            tr("VIGIL_DATA_POLICY debe ser local, remote_pseudonymized o remote: {raw!r}", raw=raw)
         ) from None
 
 
@@ -89,7 +90,13 @@ def list_cases(conn: Connection, limit: int = 50) -> list[Investigation]:
 def _writable(conn: Connection, case_id: str) -> None:
     case = states.get(conn, case_id)
     if case.state in FINAL:
-        raise ValueError(f"El caso {case_id} está {case.state} y ya no admite cambios")
+        raise ValueError(
+            tr(
+                "El caso {case_id} está {case_state} y ya no admite cambios",
+                case_id=case_id,
+                case_state=case.state,
+            )
+        )
 
 
 def add_artifact(

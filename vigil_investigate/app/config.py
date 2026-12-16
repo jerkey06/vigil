@@ -13,6 +13,7 @@ from collections.abc import Mapping, MutableMapping
 from pathlib import Path
 
 from vigil_investigate.domain.models import DataPolicy
+from vigil_investigate.i18n import tr
 from vigil_investigate.settings import LEGACY_SLUG, SLUG, get_env
 
 # Clave del archivo (sección.clave) → variable de entorno que rellena.
@@ -98,7 +99,13 @@ def _flatten(data: dict, path: Path) -> dict[str, object]:
     for section, values in data.items():
         if not isinstance(values, dict):
             # ValueError, no TypeError: es un error del archivo del usuario y la CLI lo muestra.
-            raise ValueError(f"{path}: '{section}' debe ser una sección ([{section}])")  # noqa: TRY004
+            raise ValueError(  # noqa: TRY004
+                tr(
+                    "{path}: '{section}' debe ser una sección ([{section}])",
+                    path=path,
+                    section=section,
+                )
+            )
         flat.update({f"{section}.{key}": value for key, value in values.items()})
     return flat
 
@@ -106,27 +113,60 @@ def _flatten(data: dict, path: Path) -> dict[str, object]:
 def _as_env(key: str, value: object, path: Path) -> str:
     if key in _LISTS and isinstance(value, list) and all(isinstance(v, str) for v in value):
         if key in CHOICES and (bad := [v for v in value if v.lower() not in CHOICES[key]]):
-            raise ValueError(f"{path}: {key} solo admite {', '.join(CHOICES[key])}, no {bad!r}")
+            raise ValueError(
+                tr(
+                    "{path}: {key} solo admite {choices}, no {bad!r}",
+                    path=path,
+                    key=key,
+                    choices=", ".join(CHOICES[key]),
+                    bad=bad,
+                )
+            )
         return ",".join(value)
     # bool es subclase de int: se descarta antes.
     if key in _INTS and isinstance(value, int) and not isinstance(value, bool):
         return str(value)
     if isinstance(value, str) and key in CHOICES and value not in CHOICES[key]:
-        raise ValueError(f"{path}: {key} debe ser uno de {', '.join(CHOICES[key])}, no {value!r}")
+        raise ValueError(
+            tr(
+                "{path}: {key} debe ser uno de {choices}, no {value!r}",
+                path=path,
+                key=key,
+                choices=", ".join(CHOICES[key]),
+                value=value,
+            )
+        )
     if isinstance(value, str) and key not in _INTS:
         return os.path.expanduser(value) if key in _PATHS else value
-    expected = "un entero" if key in _INTS else "una lista de textos" if key in _LISTS else "texto"
-    raise ValueError(f"{path}: {key} debe ser {expected}, no {value!r}")
+    expected = (
+        tr("un entero")
+        if key in _INTS
+        else tr("una lista de textos")
+        if key in _LISTS
+        else tr("texto")
+    )
+    raise ValueError(
+        tr(
+            "{path}: {key} debe ser {expected}, no {value!r}",
+            path=path,
+            key=key,
+            expected=expected,
+            value=value,
+        )
+    )
 
 
 def check_key(key: str, where: str = "") -> None:
     if key in KEYS:
         return
     if any(s in key.upper().replace(".", "_") for s in ("KEY", "TOKEN", "PASSWORD", "URL")):
-        hint = f" Los secretos van en vigil secret set o en el entorno: {', '.join(SECRETS)}."
+        hint = tr(
+            " Los secretos van en vigil secret set o en el entorno: {secrets}.",
+            secrets=", ".join(SECRETS),
+        )
     else:
-        hint = f" Claves válidas: {', '.join(KEYS)}."
-    raise ValueError(f"{where}clave desconocida {key}.{hint}")
+        hint = tr(" Claves válidas: {keys}.", keys=", ".join(KEYS))
+    raise ValueError(tr("{where}clave desconocida {key}.{hint}", where=where, key=key, hint=hint))
 
 
 def read(path: Path) -> dict[str, object]:
@@ -134,7 +174,7 @@ def read(path: Path) -> dict[str, object]:
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError as e:
-        raise ValueError(f"{path}: TOML no válido: {e}") from None
+        raise ValueError(tr("{path}: TOML no válido: {e}", path=path, e=e)) from None
     flat = _flatten(data, path)
     for key, value in flat.items():
         check_key(key, f"{path}: ")
@@ -195,6 +235,16 @@ def load(environ: MutableMapping[str, str] = os.environ) -> Path | None:
     return path
 
 
+def language(environ: Mapping[str, str] = os.environ) -> str:
+    """Idioma de la interfaz antes de cargar nada (la ayuda se imprime antes del arranque)."""
+    if value := get_env("VIGIL_LANGUAGE", environ=environ):
+        return value
+    try:
+        return str(read(config_path(environ)).get("general.language", ""))
+    except (ValueError, OSError):  # sin archivo o roto: el arranque lo explica después
+        return ""
+
+
 def from_text(key: str, text: str) -> object:
     """Convierte lo que escribe el analista (vigil config set) al tipo de la clave."""
     check_key(key)
@@ -204,7 +254,9 @@ def from_text(key: str, text: str) -> object:
         try:
             return int(text)
         except ValueError:
-            raise ValueError(f"{key} debe ser un entero, no {text!r}") from None
+            raise ValueError(
+                tr("{key} debe ser un entero, no {text!r}", key=key, text=text)
+            ) from None
     return text
 
 
@@ -212,8 +264,8 @@ def origin(key: str, environ: MutableMapping[str, str] = os.environ) -> str:
     """De dónde sale el valor efectivo: archivo, entorno o sin definir."""
     var = KEYS[key]
     if var in loaded:
-        return "archivo"
-    return f"entorno ({var})" if get_env(var, environ=environ) else "sin definir"
+        return tr("archivo")
+    return tr("entorno ({var})", var=var) if get_env(var, environ=environ) else tr("sin definir")
 
 
 def set_value(

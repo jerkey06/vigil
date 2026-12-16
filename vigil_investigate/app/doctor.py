@@ -18,6 +18,7 @@ from alembic.script import ScriptDirectory
 
 from vigil_investigate import storage
 from vigil_investigate.app import config, setup
+from vigil_investigate.i18n import tr
 from vigil_investigate.pcap.queue import QUEUE_ROOT
 from vigil_investigate.settings import get_env
 from vigil_investigate.storage.tables import metadata
@@ -35,24 +36,29 @@ class Check:
 
 def _python() -> Check:
     # El paquete exige 3.12 (requires-python): si esto corre, la versión vale.
-    return Check("Python", "ok", ".".join(map(str, sys.version_info[:3])))
+    return Check(tr("Python"), "ok", ".".join(map(str, sys.version_info[:3])))
 
 
 def _config() -> Check:
     path = config.config_path()
     if not path.is_file():
-        return Check("Configuración", "aviso", f"sin {path}", "Ejecuta vigil init")
+        return Check(
+            tr("Configuración"), "aviso", tr("sin {path}", path=path), tr("Ejecuta vigil init")
+        )
     try:
         config.read(path)
     except (ValueError, OSError) as e:
-        return Check("Configuración", "fallo", str(e), "Corrígelo con vigil config edit")
-    return Check("Configuración", "ok", str(path))
+        return Check(tr("Configuración"), "fallo", str(e), tr("Corrígelo con vigil config edit"))
+    return Check(tr("Configuración"), "ok", str(path))
 
 
 def _docker() -> Check:
     if shutil.which("docker") is None:
         return Check(
-            "Docker", "aviso", "no está instalado", "Hace falta para la base y el sandbox de TShark"
+            tr("Docker"),
+            "aviso",
+            tr("no está instalado"),
+            tr("Hace falta para la base y el sandbox de TShark"),
         )
     try:
         done = subprocess.run(
@@ -63,12 +69,20 @@ def _docker() -> Check:
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as e:
-        return Check("Docker", "aviso", f"no responde: {e}", "Arranca Docker Desktop o dockerd")
+        return Check(
+            tr("Docker"),
+            "aviso",
+            tr("no responde: {e}", e=e),
+            tr("Arranca Docker Desktop o dockerd"),
+        )
     if done.returncode != 0:
         return Check(
-            "Docker", "aviso", "el servicio no responde", "Arranca Docker Desktop o dockerd"
+            tr("Docker"),
+            "aviso",
+            tr("el servicio no responde"),
+            tr("Arranca Docker Desktop o dockerd"),
         )
-    return Check("Docker", "ok", f"servidor {done.stdout.strip()}")
+    return Check(tr("Docker"), "ok", tr("servidor {version}", version=done.stdout.strip()))
 
 
 def _head() -> str | None:
@@ -89,17 +103,17 @@ def _schema_gaps(conn: sa.Connection) -> list[str]:
 
 
 def _database() -> Check:
-    fix_migrate = (
+    fix_migrate = tr(
         "Aplica las migraciones: vigil init --yes --managed-db (base de vigil init) "
         "o docker compose run --rm migrate"
     )
     url = get_env("VIGIL_DATABASE_URL")
     if not url:
         return Check(
-            "Base de datos",
+            tr("Base de datos"),
             "fallo",
-            "falta VIGIL_DATABASE_URL",
-            "Créala con vigil init --yes --managed-db, o defínela con vigil secret set",
+            tr("falta VIGIL_DATABASE_URL"),
+            tr("Créala con vigil init --yes --managed-db, o defínela con vigil secret set"),
         )
     # Sin connect_timeout, un host que no responde deja doctor colgado minutos.
     engine = sa.create_engine(url, connect_args={"connect_timeout": 5})
@@ -115,53 +129,64 @@ def _database() -> Check:
     except sa.exc.SQLAlchemyError as e:
         detail = str(getattr(e, "orig", None) or e).splitlines()[0]
         return Check(
-            "Base de datos",
+            tr("Base de datos"),
             "fallo",
-            f"no conecta: {detail}",
-            "Arráncala con vigil init --yes --managed-db (o docker compose up -d --wait db) "
-            "y revisa VIGIL_DATABASE_URL",
+            tr("no conecta: {detail}", detail=detail),
+            tr(
+                "Arráncala con vigil init --yes --managed-db (o docker compose up -d --wait db) "
+                "y revisa VIGIL_DATABASE_URL"
+            ),
         )
     finally:
         engine.dispose()
     head = _head()
     if current is not None and current != head:
         return Check(
-            "Base de datos", "fallo", f"esquema {current}, el código pide {head}", fix_migrate
+            tr("Base de datos"),
+            "fallo",
+            tr("esquema {current}, el código pide {head}", current=current, head=head),
+            fix_migrate,
         )
     if gaps:
-        return Check("Base de datos", "fallo", f"faltan {', '.join(gaps[:5])}", fix_migrate)
-    return Check("Base de datos", "ok", f"conectada, esquema {current or 'al día'}")
+        return Check(
+            tr("Base de datos"), "fallo", tr("faltan {gaps}", gaps=", ".join(gaps[:5])), fix_migrate
+        )
+    return Check(
+        tr("Base de datos"), "ok", tr("conectada, esquema {value}", value=current or tr("al día"))
+    )
 
 
 def _artifacts() -> Check:
     raw = get_env("VIGIL_ARTIFACT_DIR")
     if not raw:
         return Check(
-            "Almacén de originales",
+            tr("Almacén de originales"),
             "fallo",
-            "falta VIGIL_ARTIFACT_DIR",
-            "vigil config set general.artifact_dir <ruta>",
+            tr("falta VIGIL_ARTIFACT_DIR"),
+            tr("vigil config set general.artifact_dir <ruta>"),
         )
     path = Path(raw).expanduser()
     existing = next((p for p in (path, *path.parents) if p.exists()), None)
     if existing is None or not existing.is_dir() or not os.access(existing, os.W_OK):
         return Check(
-            "Almacén de originales",
+            tr("Almacén de originales"),
             "fallo",
-            f"{path} no se puede escribir",
-            "Elige otra carpeta o revisa sus permisos",
+            tr("{path} no se puede escribir", path=path),
+            tr("Elige otra carpeta o revisa sus permisos"),
         )
-    return Check("Almacén de originales", "ok", str(path))
+    return Check(tr("Almacén de originales"), "ok", str(path))
 
 
 def _tshark() -> Check:
     if (QUEUE_ROOT / "inbox").is_dir() and (QUEUE_ROOT / "outbox").is_dir():
-        return Check("Sandbox de TShark", "ok", f"cola en {QUEUE_ROOT}")
+        return Check(
+            tr("Sandbox de TShark"), "ok", tr("cola en {queue_root}", queue_root=QUEUE_ROOT)
+        )
     return Check(
-        "Sandbox de TShark",
+        tr("Sandbox de TShark"),
         "aviso",
-        "sin cola de capturas: no se analizarán .pcap",
-        "Dentro de Compose: docker compose --profile pcap up -d tshark",
+        tr("sin cola de capturas: no se analizarán .pcap"),
+        tr("Dentro de Compose: docker compose --profile pcap up -d tshark"),
     )
 
 
@@ -169,17 +194,26 @@ def _key(check_name: str, secret: str, online: bool) -> Check:
     value = get_env(secret)
     if not value:
         if secret in setup.OPTIONAL_KEYS:
-            return Check(check_name, "ok", f"sin {secret} (opcional)")
-        return Check(check_name, "fallo", f"falta {secret}", f"vigil secret set {secret}")
+            return Check(check_name, "ok", tr("sin {secret} (opcional)", secret=secret))
+        return Check(
+            check_name,
+            "fallo",
+            tr("falta {secret}", secret=secret),
+            tr("vigil secret set {secret}", secret=secret),
+        )
     if not online:
-        return Check(check_name, "ok", f"{secret} definida, sin comprobar")
+        return Check(check_name, "ok", tr("{secret} definida, sin comprobar", secret=secret))
     try:
         setup.check_key(secret, value)
     except ValueError as e:
-        return Check(check_name, "fallo", str(e), f"Cámbiala con vigil secret set {secret}")
+        return Check(
+            check_name, "fallo", str(e), tr("Cámbiala con vigil secret set {secret}", secret=secret)
+        )
     except setup.Unreachable as e:
-        return Check(check_name, "aviso", f"no se pudo comprobar: {e}", "Revisa la conexión")
-    return Check(check_name, "ok", f"{secret} válida")
+        return Check(
+            check_name, "aviso", tr("no se pudo comprobar: {e}", e=e), tr("Revisa la conexión")
+        )
+    return Check(check_name, "ok", tr("{secret} válida", secret=secret))
 
 
 def _model(online: bool) -> list[Check]:
@@ -191,52 +225,65 @@ def _model(online: bool) -> list[Check]:
         api_key = get_env("VIGIL_LOCAL_LLM_API_KEY")
         where = url
     else:
-        checks.append(_key("Clave de OpenRouter", "OPENROUTER_API_KEY", online))
+        checks.append(_key(tr("Clave de OpenRouter"), "OPENROUTER_API_KEY", online))
         url, api_key, where = None, get_env("OPENROUTER_API_KEY"), "OpenRouter"
     if not model:
         checks.append(
-            Check("Modelo", "fallo", "falta VIGIL_LLM_MODEL", "vigil config set llm.model <modelo>")
+            Check(
+                tr("Modelo"),
+                "fallo",
+                tr("falta VIGIL_LLM_MODEL"),
+                tr("vigil config set llm.model <modelo>"),
+            )
         )
         return checks
     if not online:
-        checks.append(Check("Modelo", "ok", f"{model} en {where}, sin comprobar"))
+        checks.append(
+            Check(
+                tr("Modelo"),
+                "ok",
+                tr("{model} en {where}, sin comprobar", model=model, where=where),
+            )
+        )
         return checks
     try:
         setup.check_model(model, setup.list_models(provider, url, api_key))
     except ValueError as e:
-        checks.append(Check("Modelo", "fallo", str(e), "vigil config set llm.model <modelo>"))
+        checks.append(
+            Check(tr("Modelo"), "fallo", str(e), tr("vigil config set llm.model <modelo>"))
+        )
     except setup.Unreachable as e:
         fix = (
-            "Arranca el servidor local (p. ej. ollama serve)"
+            tr("Arranca el servidor local (p. ej. ollama serve)")
             if provider == "local"
-            else "Revisa la conexión"
+            else tr("Revisa la conexión")
         )
         checks.append(
-            Check("Modelo", "fallo" if provider == "local" else "aviso", f"{where}: {e}", fix)
+            Check(tr("Modelo"), "fallo" if provider == "local" else "aviso", f"{where}: {e}", fix)
         )
     else:
-        checks.append(Check("Modelo", "ok", f"{model} en {where}"))
+        checks.append(Check(tr("Modelo"), "ok", tr("{model} en {where}", model=model, where=where)))
     return checks
 
 
 def _intel(online: bool) -> list[Check]:
     names = config.from_text("intel.providers", get_env("VIGIL_INTEL_PROVIDERS") or "")
     if not names:
-        return [Check("Inteligencia", "ok", "ninguna fuente activada: los IOC no salen")]
+        return [Check(tr("Inteligencia"), "ok", tr("ninguna fuente activada: los IOC no salen"))]
     checks = []
     for name in names:
         secret = setup.INTEL.get(str(name).lower())
         if secret is None:
             checks.append(
                 Check(
-                    f"Inteligencia: {name}",
+                    tr("Inteligencia: {name}", name=name),
                     "fallo",
-                    "proveedor desconocido",
-                    "vigil config set intel.providers otx,virustotal",
+                    tr("proveedor desconocido"),
+                    tr("vigil config set intel.providers otx,virustotal"),
                 )
             )
         else:
-            checks.append(_key(f"Inteligencia: {name}", secret, online))
+            checks.append(_key(tr("Inteligencia: {name}", name=name), secret, online))
     return checks
 
 

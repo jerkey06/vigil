@@ -9,6 +9,7 @@ import json
 
 from vigil_investigate.branding import NAME
 from vigil_investigate.core.limits import Limits
+from vigil_investigate.i18n import tr
 from vigil_investigate.llm import DEFAULT_URL
 from vigil_investigate.tools import intel as intel_tools
 from vigil_investigate.tools.intel import ProviderError
@@ -53,9 +54,11 @@ def check_key(name: str, value: str) -> None:
     url, headers = _CHECKS[name](value)
     status, _ = _get(url, headers)
     if status in (401, 403):
-        raise ValueError(f"{name}: el servicio rechazó la clave")
+        raise ValueError(tr("{name}: el servicio rechazó la clave", name=name))
     if status != 200:
-        raise Unreachable(f"{name}: respuesta inesperada HTTP {status}")
+        raise Unreachable(
+            tr("{name}: respuesta inesperada HTTP {status}", name=name, status=status)
+        )
 
 
 def models_url(provider: str, local_url: str | None = None) -> str:
@@ -71,11 +74,11 @@ def list_models(
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     status, body = _get(models_url(provider, local_url), headers)
     if status != 200:
-        raise Unreachable(f"la lista de modelos respondió HTTP {status}")
+        raise Unreachable(tr("la lista de modelos respondió HTTP {status}", status=status))
     try:
         return sorted(str(m["id"]) for m in json.loads(body)["data"])
     except (ValueError, KeyError, TypeError):
-        raise Unreachable("la lista de modelos no tiene el formato esperado") from None
+        raise Unreachable(tr("la lista de modelos no tiene el formato esperado")) from None
 
 
 def check_model(model: str, models: list[str]) -> None:
@@ -84,5 +87,5 @@ def check_model(model: str, models: list[str]) -> None:
         return
     near = [m for m in models if model.lower() in m.lower()]
     near = (near or difflib.get_close_matches(model, models, n=5, cutoff=0.5))[:5]
-    hint = f" ¿Quizá {', '.join(near)}?" if near else ""
-    raise ValueError(f"el proveedor no ofrece el modelo {model}.{hint}")
+    hint = tr(" ¿Quizá {near}?", near=", ".join(near)) if near else ""
+    raise ValueError(tr("el proveedor no ofrece el modelo {model}.{hint}", model=model, hint=hint))

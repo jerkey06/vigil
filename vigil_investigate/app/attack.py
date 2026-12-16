@@ -7,13 +7,14 @@ from sqlalchemy.engine import Connection
 from vigil_investigate.app.cases import _writable
 from vigil_investigate.core import attack
 from vigil_investigate.domain.attack import Catalog, TechniqueMapping, TelemetrySuggestion
+from vigil_investigate.i18n import tr
 from vigil_investigate.tools.mitre.catalog import MAX_BYTES, parse_bundle
 
 
 def load_catalog(conn: Connection, path: Path, version: str | None = None) -> tuple[Catalog, bool]:
     """Carga el bundle STIX oficial. Devuelve el catálogo y si era nuevo."""
     if path.stat().st_size > MAX_BYTES:
-        raise ValueError("El bundle supera el tamaño máximo")
+        raise ValueError(tr("El bundle supera el tamaño máximo"))
     catalog = parse_bundle(path.read_bytes(), version)
     return catalog, attack.load_catalog(conn, catalog)
 

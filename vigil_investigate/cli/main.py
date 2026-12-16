@@ -19,7 +19,7 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
-from vigil_investigate import observability
+from vigil_investigate import i18n, observability
 from vigil_investigate.app import assets as assets_uc
 from vigil_investigate.app import attack as attack_app_uc
 from vigil_investigate.app import (
@@ -46,9 +46,29 @@ from vigil_investigate.app import timeline as timeline_app
 from vigil_investigate.app import verify as verify_app
 from vigil_investigate.branding import DESCRIPTOR, NAME, TAGLINE
 from vigil_investigate.domain.models import Classification, Confidence, DataPolicy, Severity
+from vigil_investigate.i18n import N_, tr
 from vigil_investigate.settings import get_env
 
+
+class _Group(typer.core.TyperGroup):
+    """Grupo raíz que traduce la ayuda antes de leer los argumentos: --help no llega al arranque."""
+
+    def main(self, *args, **kwargs):
+        i18n.set_language(config.language())
+        pending: list = [self]
+        while pending:  # la ayuda se escribe en español; tr() la pasa al idioma de la interfaz
+            cmd = pending.pop()
+            cmd.help = cmd.help and tr(cmd.help)
+            cmd.short_help = cmd.short_help and tr(cmd.short_help)
+            for param in cmd.params:
+                if getattr(param, "help", None):
+                    param.help = tr(param.help)
+            pending.extend(getattr(cmd, "commands", {}).values())
+        return super().main(*args, **kwargs)
+
+
 app = typer.Typer(
+    cls=_Group,
     add_completion=False,
     help=f"{NAME} · {DESCRIPTOR}\n\n{TAGLINE}\n\nSin comando abre la sesión interactiva.",
 )
@@ -66,7 +86,7 @@ console = Console()
 
 ERRORS = (LookupError, RuntimeError, ValueError, OSError)
 
-HELP = """Comandos:
+HELP = N_("""Comandos:
   /nuevo            crea un caso y lo deja abierto
   /abrir <caso>     abre un caso existente
   /adjuntar <ruta>  añade y describe un original; analiza cabeceras y MIME si es correo
@@ -79,13 +99,13 @@ HELP = """Comandos:
                     muestra los ajustes, uno solo, o lo cambia (p. ej. llm.model)
   /casos            lista los casos recientes
   /ayuda            esta ayuda
-  /salir            termina (también Ctrl-D)"""
+  /salir            termina (también Ctrl-D)""")
 
 
 _POLICY_NAMES = {
-    DataPolicy.LOCAL: "solo local",
-    DataPolicy.REMOTE_PSEUDONYMIZED: "remoto con seudonimización",
-    DataPolicy.REMOTE: "remoto",
+    DataPolicy.LOCAL: N_("solo local"),
+    DataPolicy.REMOTE_PSEUDONYMIZED: N_("remoto con seudonimización"),
+    DataPolicy.REMOTE: N_("remoto"),
 }
 _POLICY_ARGS = {
     "local": DataPolicy.LOCAL,
@@ -103,7 +123,7 @@ def _analyst() -> str:
 
 
 def _fail(e: Exception) -> None:
-    console.print(f"[red]Error:[/red] {e}", highlight=False)
+    console.print(tr("[red]Error:[/red] {e}", e=e), highlight=False)
 
 
 @app.callback(invoke_without_command=True)
@@ -121,12 +141,15 @@ def main(ctx: typer.Context) -> None:
                 raise typer.Exit(2) from None
             if ctx.invoked_subcommand == "config":
                 _warn(str(e))
+    i18n.set_language(get_env("VIGIL_LANGUAGE"))
     if ctx.invoked_subcommand is None:
         if _first_run():
             if not _interactive():
-                _fail(RuntimeError(f"{NAME} no está configurado: ejecuta vigil init"))
+                _fail(RuntimeError(tr("{name} no está configurado: ejecuta vigil init", name=NAME)))
                 raise typer.Exit(2)
-            console.print(f"Primera vez con {NAME}: vamos a configurarlo.", markup=False)
+            console.print(
+                tr("Primera vez con {name}: vamos a configurarlo.", name=NAME), markup=False
+            )
             init()
             return
         session()
@@ -157,7 +180,7 @@ class Session:
             return True
         if not command.startswith("/"):
             console.print(
-                "El agente conversacional llega con H1-11. Por ahora usa los comandos (/ayuda)."
+                tr("El agente conversacional llega con H1-11. Por ahora usa los comandos (/ayuda).")
             )
             return True
         if command == "/salir":
@@ -172,10 +195,12 @@ class Session:
             "/verificar": self.verify,
             "/casos": self.recent,
             "/config": self.config,
-            "/ayuda": lambda _: console.print(HELP, markup=False, highlight=False),
+            "/ayuda": lambda _: console.print(tr(HELP), markup=False, highlight=False),
         }.get(command)
         if handler is None:
-            console.print(f"Comando desconocido: {command} (/ayuda)", markup=False)
+            console.print(
+                tr("Comando desconocido: {command} (/ayuda)", command=command), markup=False
+            )
             return True
         try:
             handler(arg)
@@ -185,7 +210,7 @@ class Session:
 
     def _case(self) -> str:
         if self.case_id is None:
-            raise LookupError("No hay un caso abierto: usa /nuevo o /abrir <caso>")
+            raise LookupError(tr("No hay un caso abierto: usa /nuevo o /abrir <caso>"))
         return self.case_id
 
     def new_case(self, _: str) -> None:
@@ -193,21 +218,32 @@ class Session:
             case = cases.open_case(conn, _analyst())
         self.case_id = case.id
         console.print(
-            f"Caso [bold]{case.id}[/bold] creado ({case.state}, "
-            f"política de datos: {_POLICY_NAMES[case.data_policy]})."
+            tr(
+                "Caso [bold]{case_id}[/bold] creado ({case_state}, política de datos: {policy}).",
+                case_id=case.id,
+                case_state=case.state,
+                policy=tr(_POLICY_NAMES[case.data_policy]),
+            )
         )
 
     def open_case(self, arg: str) -> None:
         if not arg:
-            raise ValueError("Uso: /abrir <caso>")
+            raise ValueError(tr("Uso: /abrir <caso>"))
         with self.ws.transaction() as conn:
             st = cases.case_status(conn, arg)
         self.case_id = st.case.id
-        console.print(f"Caso {st.case.id} abierto ({st.case.state}).", markup=False)
+        console.print(
+            tr(
+                "Caso {case_id} abierto ({case_state}).",
+                case_id=st.case.id,
+                case_state=st.case.state,
+            ),
+            markup=False,
+        )
 
     def attach(self, arg: str) -> None:
         if not arg:
-            raise ValueError("Uso: /adjuntar <ruta>")
+            raise ValueError(tr("Uso: /adjuntar <ruta>"))
         case_id = self._case()
         with self.ws.transaction() as conn:
             item = cases.add_artifact(conn, self.ws.store, case_id, Path(arg).expanduser())
@@ -219,7 +255,15 @@ class Session:
                 or result.summary.get("detected_type") == "email"
             ):
                 mail = cases.run_tool(conn, self.ws.store, case_id, "email.analyze", args)
-        console.print(f"Original {item.id}: {item.name} ({item.size_bytes} bytes)", markup=False)
+        console.print(
+            tr(
+                "Original {item_id}: {item_name} ({size_bytes} bytes)",
+                item_id=item.id,
+                item_name=item.name,
+                size_bytes=item.size_bytes,
+            ),
+            markup=False,
+        )
         console.print(f"sha256 {item.sha256}", highlight=False)
         _show_tool("artifact.describe", result)
         if mail is not None:
@@ -230,16 +274,28 @@ class Session:
         with self.ws.transaction() as conn:
             st = cases.case_status(conn, case_id)
         console.print(
-            f"[bold]{st.case.id}[/bold] — {st.case.state} · "
-            f"política de datos: {_POLICY_NAMES[st.case.data_policy]}",
+            tr(
+                "[bold]{case_id}[/bold] — {case_state} · política de datos: {policy}",
+                case_id=st.case.id,
+                case_state=st.case.state,
+                policy=tr(_POLICY_NAMES[st.case.data_policy]),
+            ),
             highlight=False,
         )
         if st.reason:
-            console.print(f"  motivo: {st.reason}", markup=False)
+            console.print(tr("  motivo: {reason}", reason=st.reason), markup=False)
         for a in st.artifacts:
-            console.print(f"  original {a.id}: {a.name} ({a.size_bytes} bytes)", markup=False)
+            console.print(
+                tr(
+                    "  original {a_id}: {a_name} ({size_bytes} bytes)",
+                    a_id=a.id,
+                    a_name=a.name,
+                    size_bytes=a.size_bytes,
+                ),
+                markup=False,
+            )
         for r in st.tool_runs:
-            evs = ", ".join(r.evidence_ids) or "sin evidencias"
+            evs = ", ".join(r.evidence_ids) or tr("sin evidencias")
             console.print(f"  {r.id} {r.tool_name}: {r.status} → {evs}", markup=False)
 
     def policy(self, arg: str) -> None:
@@ -247,32 +303,47 @@ class Session:
         if not arg:
             with self.ws.transaction() as conn:
                 st = cases.case_status(conn, case_id)
-            name = _POLICY_NAMES[st.case.data_policy]
-            console.print(f"Política de datos de {case_id}: {name}", markup=False)
+            name = tr(_POLICY_NAMES[st.case.data_policy])
+            console.print(
+                tr("Política de datos de {case_id}: {name}", case_id=case_id, name=name),
+                markup=False,
+            )
             return
         target = _POLICY_ARGS.get(arg.lower())
         if target is None:
-            raise ValueError("Uso: /politica [local|seudonimizado|remoto]")
+            raise ValueError(tr("Uso: /politica [local|seudonimizado|remoto]"))
         with self.ws.transaction() as conn:
             case = cases.set_data_policy(conn, case_id, target, _analyst())
-        console.print(f"Política de datos de {case.id}: {_POLICY_NAMES[target]}", markup=False)
+        console.print(
+            tr(
+                "Política de datos de {case_id}: {policy}",
+                case_id=case.id,
+                policy=tr(_POLICY_NAMES[target]),
+            ),
+            markup=False,
+        )
         if target is DataPolicy.REMOTE:
             console.print(
-                "Los datos del caso pueden ir a proveedores remotos: solo datos sintéticos."
+                tr("Los datos del caso pueden ir a proveedores remotos: solo datos sintéticos.")
             )
         elif target is DataPolicy.REMOTE_PSEUDONYMIZED:
             console.print(
-                "Usuarios, equipos, correos, IP internas y dominios internos salen con "
-                "seudónimo; el resto del texto sale tal cual: solo datos sintéticos."
+                tr(
+                    "Usuarios, equipos, correos, IP internas y dominios internos salen con "
+                    "seudónimo; el resto del texto sale tal cual: solo datos sintéticos."
+                )
             )
 
     def approve(self, arg: str) -> None:
         if not arg:
-            raise ValueError("Uso: /aprobar <IOC-…>")
+            raise ValueError(tr("Uso: /aprobar <IOC-…>"))
         case_id = self._case()
         with self.ws.transaction() as conn:
             value = cases.approve_intel_lookup(conn, case_id, arg.strip(), _analyst())
-        console.print(f"Aprobada la consulta externa de {arg.strip()}: {value}", markup=False)
+        console.print(
+            tr("Aprobada la consulta externa de {ioc}: {value}", ioc=arg.strip(), value=value),
+            markup=False,
+        )
 
     def verify(self, _: str) -> None:
         case_id = self._case()
@@ -302,7 +373,7 @@ def session() -> None:
         _fail(e)
         raise typer.Exit(2) from None
     s = Session(ws)
-    console.print(f"{NAME} — sesión interactiva. /ayuda lista los comandos.")
+    console.print(tr("{name} — sesión interactiva. /ayuda lista los comandos.", name=NAME))
     console.print(TAGLINE, style="dim", markup=False)
     try:
         while True:
@@ -319,12 +390,12 @@ def session() -> None:
 
 def _show_tool(name: str, r) -> None:
     color = "green" if r.status == "ok" else "yellow" if r.tool_run_id else "red"
-    run = r.tool_run_id or "rechazada"
+    run = r.tool_run_id or tr("rechazada")
     console.print(f"[{color}]●[/{color}] {name} → {r.status} ({run})", highlight=False)
     for key, value in r.summary.items():
         console.print(f"    {key}: {value}", markup=False)
     for ev in r.evidence_ids:
-        console.print(f"    evidencia {ev}", markup=False)
+        console.print(tr("    evidencia {ev}", ev=ev), markup=False)
     for lim in r.limitations:
         console.print(f"    ⚠ {lim}", markup=False)
 
@@ -332,23 +403,37 @@ def _show_tool(name: str, r) -> None:
 def _show_report(report: verify_app.VerifyReport) -> None:
     if report.ok:
         console.print(
-            f"[green]✓[/green] {report.case_id}: íntegro "
-            f"({report.ledger_entries} entradas del ledger, {report.artifacts} artefactos)",
+            tr(
+                "[green]✓[/green] {case_id}: íntegro "
+                "({ledger_entries} entradas del ledger, {artifacts} artefactos)",
+                case_id=report.case_id,
+                ledger_entries=report.ledger_entries,
+                artifacts=report.artifacts,
+            ),
             highlight=False,
         )
         if report.signed_by:
-            console.print(f"  versión final firmada con {report.signed_by}", markup=False)
+            console.print(
+                tr("  versión final firmada con {signed_by}", signed_by=report.signed_by),
+                markup=False,
+            )
     else:
-        console.print(f"[red]✗[/red] {report.case_id}: {len(report.problems)} problema(s)")
+        console.print(
+            tr(
+                "[red]✗[/red] {case_id}: {problems} problema(s)",
+                case_id=report.case_id,
+                problems=len(report.problems),
+            )
+        )
         for p in report.problems:
             console.print(f"  - {p}", markup=False)
 
 
 def _show_cases(items: list) -> None:
     if not items:
-        console.print("No hay casos.")
+        console.print(tr("No hay casos."))
         return
-    table = Table("Caso", "Estado", "Analista", "Creado", "Actualizado")
+    table = Table(tr("Caso"), tr("Estado"), tr("Analista"), tr("Creado"), tr("Actualizado"))
     for c in items:
         table.add_row(
             c.id,
@@ -405,19 +490,19 @@ def verify(
 
 
 _CAPTURE_ERRORS = {
-    "invalid_capture": "Captura inválida o truncada. Se esperaba PCAP o PCAPNG.",
-    "too_large": "La captura supera el límite de 500 MB.",
-    "packet_limit": "La captura supera el límite de un millón de paquetes.",
-    "output_limit": "La salida del análisis supera el límite.",
-    "timeout": "TShark agotó el tiempo de procesamiento.",
-    "failed": "El ejecutor aislado no pudo completar el análisis.",
+    "invalid_capture": N_("Captura inválida o truncada. Se esperaba PCAP o PCAPNG."),
+    "too_large": N_("La captura supera el límite de 500 MB."),
+    "packet_limit": N_("La captura supera el límite de un millón de paquetes."),
+    "output_limit": N_("La salida del análisis supera el límite."),
+    "timeout": N_("TShark agotó el tiempo de procesamiento."),
+    "failed": N_("El ejecutor aislado no pudo completar el análisis."),
 }
 
 _FINDING_NAMES = {
-    "beaconing": "Actividad periódica",
-    "anomalous_dns": "Consulta DNS anómala",
-    "unusual_port": "Puerto de destino inusual",
-    "outbound_volume": "Volumen de salida",
+    "beaconing": N_("Actividad periódica"),
+    "anomalous_dns": N_("Consulta DNS anómala"),
+    "unusual_port": N_("Puerto de destino inusual"),
+    "outbound_volume": N_("Volumen de salida"),
 }
 
 
@@ -425,7 +510,7 @@ def _analyze_email(path: Path, json: bool) -> None:
     try:
         result = emails.analyze(path)
     except ERRORS as e:
-        typer.echo(f"Error al analizar el correo. {e}", err=True)
+        typer.echo(tr("Error al analizar el correo. {e}", e=e), err=True)
         raise typer.Exit(2) from None
 
     data = result.data
@@ -450,17 +535,26 @@ def _analyze_email(path: Path, json: bool) -> None:
         return
 
     console.print(
-        f"Correo · {len(data.headers)} cabeceras · {len(data.urls)} URLs · "
-        f"{len(data.attachments)} adjuntos",
+        tr(
+            "Correo · {headers} cabeceras · {urls} URLs · {attachments} adjuntos",
+            headers=len(data.headers),
+            urls=len(data.urls),
+            attachments=len(data.attachments),
+        ),
         markup=False,
     )
-    console.print("Autenticación declarada, sin verificación.", markup=False)
+    console.print(tr("Autenticación declarada, sin verificación."), markup=False)
     for claim in data.authentication_claims:
         console.print(f"{claim.method.upper()} {claim.result} · {claim.source_ref}", markup=False)
     for item in data.sender_mismatches:
         refs = ", ".join(item.source_refs)
         console.print(
-            f"Dominios distintos · {item.from_domain} → {item.compared_domain} · {refs}",
+            tr(
+                "Dominios distintos · {from_domain} → {compared_domain} · {refs}",
+                from_domain=item.from_domain,
+                compared_domain=item.compared_domain,
+                refs=refs,
+            ),
             markup=False,
         )
     for line in data.limitations:
@@ -482,7 +576,7 @@ def analyze(
     try:
         result = captures.analyze(path)
     except ERRORS as e:
-        typer.echo(f"Error al analizar la captura. {e}", err=True)
+        typer.echo(tr("Error al analizar la captura. {e}", e=e), err=True)
         raise typer.Exit(2) from None
 
     if json:
@@ -491,24 +585,31 @@ def analyze(
     analysis = result.analysis
     if analysis is None:
         if not json:
-            typer.echo(_CAPTURE_ERRORS[result.status], err=True)
+            typer.echo(tr(_CAPTURE_ERRORS[result.status]), err=True)
         raise typer.Exit(1)
     if json:
         return
 
     console.print(
-        f"{result.packets} paquetes · {len(analysis.conversations)} conversaciones · "
-        f"{len(analysis.dns)} DNS · {len(analysis.http)} HTTP · {len(analysis.tls)} TLS",
+        tr(
+            "{packets} paquetes · {conversations} conversaciones · "
+            "{dns} DNS · {http} HTTP · {tls} TLS",
+            packets=result.packets,
+            conversations=len(analysis.conversations),
+            dns=len(analysis.dns),
+            http=len(analysis.http),
+            tls=len(analysis.tls),
+        ),
         markup=False,
     )
-    console.print("Contenido cifrado no inspeccionado.", markup=False)
+    console.print(tr("Contenido cifrado no inspeccionado."), markup=False)
     if analysis.limited:
-        console.print("Se alcanzaron límites en " + ", ".join(analysis.limited), markup=False)
+        console.print(tr("Se alcanzaron límites en ") + ", ".join(analysis.limited), markup=False)
     if not analysis.findings:
-        console.print("Sin indicios en el tráfico observado.", markup=False)
+        console.print(tr("Sin indicios en el tráfico observado."), markup=False)
         return
 
-    table = Table("Indicio", "Detalle", "Tramas")
+    table = Table(tr("Indicio"), tr("Detalle"), tr("Tramas"))
     for item in analysis.findings:
         if item.kind == "anomalous_dns":
             detail = item.query_name
@@ -517,10 +618,12 @@ def analyze(
             if item.kind in ("beaconing", "unusual_port"):
                 detail += f" · {item.transport.upper()}/{item.destination_port}"
             if item.kind == "beaconing":
-                detail += f" · cada {item.period_ms} ms"
+                detail += tr(" · cada {period_ms} ms", period_ms=item.period_ms)
             if item.kind == "outbound_volume":
                 detail += f" · {item.bytes_out} bytes"
-        table.add_row(_FINDING_NAMES[item.kind], Text(detail), ", ".join(map(str, item.packets)))
+        table.add_row(
+            tr(_FINDING_NAMES[item.kind]), Text(detail), ", ".join(map(str, item.packets))
+        )
     console.print(table)
 
 
@@ -563,7 +666,7 @@ def investigate(
         finally:
             ws.close()
     except ERRORS as e:
-        typer.echo(f"Error al investigar la alerta. {e}", err=True)
+        typer.echo(tr("Error al investigar la alerta. {e}", e=e), err=True)
         raise typer.Exit(2) from None
 
     if json:
@@ -574,17 +677,21 @@ def investigate(
 
 def _show_investigation(result) -> None:
     case = result.case
-    console.print(f"Caso {case.id} · {case.state}", markup=False)
+    console.print(
+        tr("Caso {case_id} · {case_state}", case_id=case.id, case_state=case.state), markup=False
+    )
     if case.classification is not None:
-        console.print(f"Clasificación {case.classification}", markup=False)
+        console.print(
+            tr("Clasificación {classification}", classification=case.classification), markup=False
+        )
     for run in result.tool_runs:
-        refs = ", ".join(run.evidence_ids) or "sin evidencias"
+        refs = ", ".join(run.evidence_ids) or tr("sin evidencias")
         console.print(f"{run.tool_name} · {run.status} · {refs}", markup=False)
     for gap in result.telemetry_gaps:
         fields = f" ({', '.join(gap.fields)})" if gap.fields else ""
         console.print(f"{gap.message}{fields}", markup=False)
     for reason in result.escalation_reasons:
-        console.print(f"Escalamiento recomendado · {reason}", markup=False)
+        console.print(tr("Escalamiento recomendado · {reason}", reason=reason), markup=False)
 
 
 @app.command()
@@ -594,8 +701,9 @@ def report(
         Literal["json", "pdf", "docx"], typer.Option("--format", help="Formato del informe")
     ] = "json",
     language: Annotated[
-        Literal["es", "en"], typer.Option("--language", help="Idioma del informe")
-    ] = "es",
+        Literal["es", "en"] | None,
+        typer.Option("--language", help="Idioma del informe; por omisión, el de la interfaz"),
+    ] = None,
     output: Annotated[
         Path | None, typer.Option("--output", "-o", help="Ruta de salida", dir_okay=False)
     ] = None,
@@ -604,15 +712,16 @@ def report(
     ] = None,
 ) -> None:
     """Valida y exporta el borrador del informe."""
+    language = language or ("en" if i18n.language() == "en" else "es")
     try:
         if template is not None:
             if report_format != "docx":
-                raise ValueError("--template requiere --format docx")
+                raise ValueError(tr("--template requiere --format docx"))
             if (
                 output is not None
                 and output.expanduser().resolve() == template.expanduser().resolve()
             ):
-                raise ValueError("La salida debe ser distinta de la plantilla DOCX")
+                raise ValueError(tr("La salida debe ser distinta de la plantilla DOCX"))
         ws = workspace.Workspace.from_env()
         try:
             with ws.transaction() as conn:
@@ -635,7 +744,7 @@ def report(
         else:
             typer.echo(data, nl=False)
     except ERRORS as e:
-        typer.echo(f"Error al exportar el informe. {e}", err=True)
+        typer.echo(tr("Error al exportar el informe. {e}", e=e), err=True)
         raise typer.Exit(2) from None
 
 
@@ -660,10 +769,18 @@ def attack_load(
         _fail(e)
         raise typer.Exit(2) from None
     retired = sum(t.deprecated or t.revoked for t in catalog.techniques)
-    state = "cargado" if new else "ya estaba cargado"
+    state = tr("cargado") if new else tr("ya estaba cargado")
     console.print(
-        f"{catalog.name} {catalog.version} {state}: {len(catalog.techniques)} técnicas "
-        f"({retired} obsoletas o revocadas), {len(catalog.tactics)} tácticas.",
+        tr(
+            "{catalog_name} {version} {state}: {techniques} técnicas "
+            "({retired} obsoletas o revocadas), {tactics} tácticas.",
+            catalog_name=catalog.name,
+            version=catalog.version,
+            state=state,
+            techniques=len(catalog.techniques),
+            retired=retired,
+            tactics=len(catalog.tactics),
+        ),
         markup=False,
     )
     console.print(f"sha256 {catalog.sha256}", highlight=False)
@@ -683,7 +800,7 @@ def attack_list() -> None:
         _fail(e)
         raise typer.Exit(2) from None
     console.print(
-        ", ".join(loaded) if loaded else "No hay catálogos cargados: usa vigil attack load"
+        ", ".join(loaded) if loaded else tr("No hay catálogos cargados: usa vigil attack load")
     )
 
 
@@ -702,7 +819,13 @@ def assets_import(
     except ERRORS as e:
         _fail(e)
         raise typer.Exit(2) from None
-    console.print(f"Inventario importado: {new} activos nuevos, {updated} actualizados.")
+    console.print(
+        tr(
+            "Inventario importado: {new} activos nuevos, {updated} actualizados.",
+            new=new,
+            updated=updated,
+        )
+    )
 
 
 @assets_app.command("list")
@@ -724,9 +847,11 @@ def assets_list(
         typer.echo("[" + ",".join(a.model_dump_json() for a in items) + "]")
         return
     if not items:
-        console.print("No hay activos: usa vigil assets import <archivo>")
+        console.print(tr("No hay activos: usa vigil assets import <archivo>"))
         return
-    table = Table("Equipo", "Criticidad", "IP", "Función", "Propietario", "Expuesto")
+    table = Table(
+        tr("Equipo"), tr("Criticidad"), tr("IP"), tr("Función"), tr("Propietario"), tr("Expuesto")
+    )
     for a in items:
         table.add_row(
             Text(a.hostname),  # viene de un archivo: sin markup
@@ -734,7 +859,7 @@ def assets_list(
             str(a.ip or "—"),
             Text(a.function or "—"),
             Text(a.owner or "—"),
-            "sí" if a.internet_exposed else "no",
+            tr("sí") if a.internet_exposed else tr("no"),
         )
     console.print(table)
 
@@ -761,10 +886,12 @@ def attack_telemetry(
         return
     if not suggestions and not limitations:
         console.print(
-            "Sin sugerencias: no hay técnicas mapeadas o su telemetría ya está en el caso."
+            tr("Sin sugerencias: no hay técnicas mapeadas o su telemetría ya está en el caso.")
         )
     if suggestions:
-        table = Table("Técnica", "Data component", "Fuentes de registro", "Plataformas")
+        table = Table(
+            tr("Técnica"), tr("Data component"), tr("Fuentes de registro"), tr("Plataformas")
+        )
         for s in suggestions:
             table.add_row(
                 s.technique_id,
@@ -815,10 +942,18 @@ def timeline(
         typer.echo(page.model_dump_json(indent=2))
         return
     if not page.events:
-        console.print("No hay eventos en esta página del caso.")
+        console.print(tr("No hay eventos en esta página del caso."))
         return
 
-    table = Table("Hora UTC", "Hora original", "Zona", "Equipo", "Usuario", "Resultado", "Origen")
+    table = Table(
+        tr("Hora UTC"),
+        tr("Hora original"),
+        tr("Zona"),
+        tr("Equipo"),
+        tr("Usuario"),
+        tr("Resultado"),
+        tr("Origen"),
+    )
     for item in page.events:
         table.add_row(
             item.time_utc.isoformat(),
@@ -826,25 +961,27 @@ def timeline(
             item.tz_source.value,
             Text(item.host or "—"),
             Text(item.user or "—"),
-            {0: "Desconocido", 1: "Éxito", 2: "Fallo", 99: "Otro"}.get(item.status_id, "—"),
+            tr(_EVENT_STATUS.get(item.status_id, "—")),
             Text(f"{item.artifact_id} · {item.source_ref} ({item.parser})"),
         )
     console.print(table)
     if any(item.tz_source == "assumed" for item in page.events):
-        console.print("Zona desconocida en algunos registros. Se supuso UTC al normalizarlos.")
+        console.print(tr("Zona desconocida en algunos registros. Se supuso UTC al normalizarlos."))
     for warning in page.warnings:
-        console.print(f"Advertencia · {warning.detail}", markup=False)
+        console.print(tr("Advertencia · {detail}", detail=warning.detail), markup=False)
     if page.next_cursor is not None:
-        console.print("Cursor para la página siguiente")
+        console.print(tr("Cursor para la página siguiente"))
         console.print(page.next_cursor.model_dump_json(), markup=False)
 
 
+_EVENT_STATUS = {0: N_("Desconocido"), 1: N_("Éxito"), 2: N_("Fallo"), 99: N_("Otro")}
+
 _STATUS = {
-    "corroborated": "malicioso corroborado",
-    "suspicious": "sospechoso (una sola fuente)",
-    "no_detections": "sin detecciones",
-    "unknown": "desconocido",
-    "unverified": "no verificado",
+    "corroborated": N_("malicioso corroborado"),
+    "suspicious": N_("sospechoso (una sola fuente)"),
+    "no_detections": N_("sin detecciones"),
+    "unknown": N_("desconocido"),
+    "unverified": N_("no verificado"),
 }
 
 
@@ -875,19 +1012,22 @@ def reputation(
         typer.echo(result.model_dump_json(indent=2))
         return
     console.print(f"{result.ioc_kind} {result.ioc_value}", markup=False, highlight=False)
-    table = Table("Proveedor", "Veredicto", "Detecciones", "Referencia")
+    table = Table(tr("Proveedor"), tr("Veredicto"), tr("Detecciones"), tr("Referencia"))
     for v in result.providers:
         hits = (
             "—" if v.detections is None else f"{v.detections}" + (f"/{v.total}" if v.total else "")
         )
         table.add_row(
-            v.provider + (" (caché)" if v.cached else ""),
+            v.provider + (tr(" (caché)") if v.cached else ""),
             v.verdict.value,
             hits,
             Text(v.reference or v.error or "—"),
         )
     console.print(table)
-    console.print(f"Estado agregado: [bold]{_STATUS[result.status]}[/bold]", highlight=False)
+    console.print(
+        tr("Estado agregado: [bold]{status}[/bold]", status=tr(_STATUS[result.status])),
+        highlight=False,
+    )
     for line in (*result.discrepancies, *result.limitations):
         console.print(line, markup=False, highlight=False)
 
@@ -904,7 +1044,10 @@ def api(
 
     try:
         server.check_loopback(host)
-        console.print(f"API en http://{host}:{port}/api/v1 (Ctrl+C para detener)", markup=False)
+        console.print(
+            tr("API en http://{host}:{port}/api/v1 (Ctrl+C para detener)", host=host, port=port),
+            markup=False,
+        )
         server.serve(host, port)
     except ERRORS as e:
         _fail(e)
@@ -929,12 +1072,18 @@ def llm(
     if json:
         typer.echo(response.model_dump_json(indent=2))
         return
-    console.print(response.content or "(sin texto)", markup=False, highlight=False)
+    console.print(response.content or tr("(sin texto)"), markup=False, highlight=False)
     u = response.usage
     cost = (
-        "costo desconocido" if u.cost_micro is None else f"{u.cost_micro / 1_000_000:.6f} créditos"
+        tr("costo desconocido")
+        if u.cost_micro is None
+        else tr("{credits:.6f} créditos", credits=u.cost_micro / 1_000_000)
     )
-    via = f" vía {response.upstream_provider}" if response.upstream_provider else ""
+    via = (
+        tr(" vía {provider}", provider=response.upstream_provider)
+        if response.upstream_provider
+        else ""
+    )
     # Text y no markup: el nombre del modelo y del proveedor vienen de la respuesta.
     console.print(
         Text(
@@ -948,9 +1097,11 @@ def llm(
 
 def _show_corrections(records: list[corrections_app.CorrectionRecord]) -> None:
     if not records:
-        console.print("No hay correcciones registradas.")
+        console.print(tr("No hay correcciones registradas."))
         return
-    table = Table("Caso", "Fecha", "Analista", "Regla", "Cambios", "Justificación")
+    table = Table(
+        tr("Caso"), tr("Fecha"), tr("Analista"), tr("Regla"), tr("Cambios"), tr("Justificación")
+    )
     for r in records:
         changes = "\n".join(
             f"{field}: {c.before or '—'} → {c.after}" for field, c in r.changes.items()
@@ -966,7 +1117,7 @@ def _show_corrections(records: list[corrections_app.CorrectionRecord]) -> None:
     console.print(table)
     repeated = [p for p in corrections_app.patterns(records) if p.count > 1]
     if repeated:
-        console.print("Patrones recurrentes (solo consulta; no cambian reglas ni políticas):")
+        console.print(tr("Patrones recurrentes (solo consulta; no cambian reglas ni políticas):"))
         for p in repeated:
             console.print(
                 f"  {p.count}× {p.rule} · {p.field}: {p.change.before or '—'} → "
@@ -1011,34 +1162,41 @@ def corrections(
 
 
 _REVIEW_STATE = {
-    "CERRADA": "aprobado y cerrado",
-    "ESCALADA": "escalado",
-    "RECOLECTANDO": "devuelto a investigación",
+    "CERRADA": N_("aprobado y cerrado"),
+    "ESCALADA": N_("escalado"),
+    "RECOLECTANDO": N_("devuelto a investigación"),
 }
 
 
 def _show_review(view: review_app.ReviewView) -> None:
     case, a = view.case, view.assessment
-    console.print(f"Caso {case.id} · {case.state}", markup=False)
+    console.print(
+        tr("Caso {case_id} · {case_state}", case_id=case.id, case_state=case.state), markup=False
+    )
     if a is None:
-        console.print("Sin evaluación registrada.")
+        console.print(tr("Sin evaluación registrada."))
     else:
-        severity = a.severity or "sin severidad"
+        severity = a.severity or tr("sin severidad")
         console.print(
-            f"Clasificación {a.classification} · confianza {a.confidence} · {severity}",
+            tr(
+                "Clasificación {classification} · confianza {confidence} · {severity}",
+                classification=a.classification,
+                confidence=a.confidence,
+                severity=severity,
+            ),
             markup=False,
         )
-        console.print(f"Regla {a.rule}: {a.reason}", markup=False)
+        console.print(tr("Regla {rule}: {reason}", rule=a.rule, reason=a.reason), markup=False)
         for item in a.limitations:
-            console.print(f"Limitación · {item}", markup=False)
+            console.print(tr("Limitación · {item}", item=item), markup=False)
     if view.corrections:
-        console.print(f"Correcciones del analista: {view.corrections}")
+        console.print(tr("Correcciones del analista: {corrections}", corrections=view.corrections))
     for reason in view.escalation_reasons:
-        console.print(f"Escalamiento recomendado · {reason}", markup=False)
+        console.print(tr("Escalamiento recomendado · {reason}", reason=reason), markup=False)
     for issue in view.report_issues:
-        console.print(f"Bloquea la aprobación · {issue}", markup=False)
+        console.print(tr("Bloquea la aprobación · {issue}", issue=issue), markup=False)
     for warning in view.report_warnings:
-        console.print(f"Advertencia · {warning.detail}", markup=False)
+        console.print(tr("Advertencia · {detail}", detail=warning.detail), markup=False)
 
 
 @app.command()
@@ -1081,7 +1239,7 @@ def review(
     correcting = any(v is not None for v in (classification, confidence, severity))
     try:
         if len(decisions) > 1:
-            raise ValueError("Elige una sola decisión: --aprobar, --escalar o --mas")
+            raise ValueError(tr("Elige una sola decisión: --aprobar, --escalar o --mas"))
         correction = (
             review_app.Correction(
                 classification=classification,
@@ -1104,16 +1262,19 @@ def review(
         finally:
             ws.close()
     except ERRORS as e:
-        typer.echo(f"Error al revisar el caso. {e}", err=True)
+        typer.echo(tr("Error al revisar el caso. {e}", e=e), err=True)
         raise typer.Exit(2) from None
 
     if json:
         typer.echo(view.model_dump_json(indent=2))
         return
     if correction is not None:
-        console.print("Evaluación corregida.")
+        console.print(tr("Evaluación corregida."))
     if decisions:
-        console.print(f"Caso {_REVIEW_STATE.get(view.case.state, view.case.state)}.", markup=False)
+        console.print(
+            tr("Caso {state}.", state=tr(_REVIEW_STATE.get(view.case.state, view.case.state))),
+            markup=False,
+        )
     _show_review(view)
 
 
@@ -1132,11 +1293,15 @@ def keygen(
     except ERRORS as e:
         _fail(e)
         raise typer.Exit(2) from None
-    console.print(f"Clave de firma creada: {path} (pública: {path}.pub)", markup=False)
-    console.print(f"Huella {fingerprint}", markup=False)
     console.print(
-        "Para aprobar casos: VIGIL_SIGNING_KEY=<ruta>. Para verificarlos sin la privada: "
-        "VIGIL_SIGNING_PUBLIC_KEY=<ruta>.pub",
+        tr("Clave de firma creada: {path} (pública: {path}.pub)", path=path), markup=False
+    )
+    console.print(tr("Huella {fingerprint}", fingerprint=fingerprint), markup=False)
+    console.print(
+        tr(
+            "Para aprobar casos: VIGIL_SIGNING_KEY=<ruta>. Para verificarlos sin la privada: "
+            "VIGIL_SIGNING_PUBLIC_KEY=<ruta>.pub"
+        ),
         markup=False,
     )
 
@@ -1156,7 +1321,7 @@ def secret_set(name: Annotated[str, _SECRET_NAME]) -> None:
     except ERRORS as e:
         _fail(e)
         raise typer.Exit(2) from None
-    console.print(f"{name} guardado en el {where}.", markup=False)
+    console.print(tr("{name} guardado en el {where}.", name=name, where=where), markup=False)
 
 
 @secret_app.command("delete")
@@ -1168,9 +1333,9 @@ def secret_delete(name: Annotated[str, _SECRET_NAME]) -> None:
         _fail(e)
         raise typer.Exit(2) from None
     console.print(
-        f"{name} borrado del {' y del '.join(removed)}."
+        tr("{name} borrado del {removed}.", name=name, removed=tr(" y del ").join(map(tr, removed)))
         if removed
-        else f"{name} no estaba guardado.",
+        else tr("{name} no estaba guardado.", name=name),
         markup=False,
     )
 
@@ -1179,14 +1344,14 @@ def secret_delete(name: Annotated[str, _SECRET_NAME]) -> None:
 def secret_list() -> None:
     """De dónde sale cada secreto (entorno, llavero o archivo), sin mostrar su valor."""
     for name, source in keychain.sources().items():
-        console.print(f"{name:24} {source}", markup=False)
+        console.print(f"{name:24} {tr(source)}", markup=False)
 
 
 # --- Asistente de configuración (H6-05) ---
 
 
 def _warn(message: str) -> None:
-    console.print(f"[yellow]Aviso:[/yellow] {message}", highlight=False)
+    console.print(tr("[yellow]Aviso:[/yellow] {message}", message=message), highlight=False)
 
 
 def _split(text: str | None) -> list[str] | None:
@@ -1209,12 +1374,14 @@ def _current(key: str, values: dict[str, object], default: object = None) -> obj
 
 def _ask_secret(name: str, check: bool) -> str | None:
     """Pide, comprueba y guarda en el llavero una clave. Devuelve la nueva o None si no cambia."""
-    if get_env(name) and not typer.confirm(f"{name} ya está guardada. ¿Cambiarla?", default=False):
+    if get_env(name) and not typer.confirm(
+        tr("{name} ya está guardada. ¿Cambiarla?", name=name), default=False
+    ):
         return None
     optional = name in setup_app.OPTIONAL_KEYS
     while True:
         value = typer.prompt(
-            f"{name} (Enter para omitir)" if optional else name,
+            tr("{name} (Enter para omitir)", name=name) if optional else name,
             hide_input=True,
             default="" if optional else None,
             show_default=False,
@@ -1228,8 +1395,11 @@ def _ask_secret(name: str, check: bool) -> str | None:
                 _fail(e)
                 continue
             except setup_app.Unreachable as e:
-                _warn(f"no se pudo comprobar la clave ({e}); se guarda igual")
-        console.print(f"{name} guardado en el {keychain.store(name, value)}.", markup=False)
+                _warn(tr("no se pudo comprobar la clave ({e}); se guarda igual", e=e))
+        console.print(
+            tr("{name} guardado en el {where}.", name=name, where=keychain.store(name, value)),
+            markup=False,
+        )
         return value
 
 
@@ -1237,7 +1407,7 @@ def _models(provider: str, local_url: str | None, api_key: str | None) -> list[s
     try:
         return setup_app.list_models(provider, local_url, api_key)
     except setup_app.Unreachable as e:
-        _warn(f"no se pudo leer la lista de modelos ({e}); no se comprueba el nombre")
+        _warn(tr("no se pudo leer la lista de modelos ({e}); no se comprueba el nombre", e=e))
         return []
 
 
@@ -1246,11 +1416,11 @@ def _ask_model(
 ) -> str:
     models = _models(provider, local_url, api_key) if check else []
     if provider == "local" and models:
-        console.print("Modelos del servidor local: " + ", ".join(models), markup=False)
+        console.print(tr("Modelos del servidor local: ") + ", ".join(models), markup=False)
     if not default:
         default = models[0] if provider == "local" and models else setup_app.DEFAULT_MODEL
     while True:
-        model = typer.prompt("Modelo", default=default).strip()
+        model = typer.prompt(tr("Modelo"), default=default).strip()
         try:
             if models:
                 setup_app.check_model(model, models)
@@ -1280,22 +1450,24 @@ def _wizard(values: dict[str, object], fixed: set[str], check: bool) -> None:
 
         def valid(answer: str) -> str:
             if answer.strip() not in options:
-                raise ValueError(f"elige uno de {', '.join(options)}")
+                raise ValueError(tr("elige uno de {options}", options=", ".join(options)))
             return answer.strip()
 
         return ask(key, f"{text} ({', '.join(options)})", default, valid)
 
     def positive(answer: str) -> int:
         if not answer.strip().isdigit() or int(answer) < 1:
-            raise ValueError("escribe un entero mayor que cero")
+            raise ValueError(tr("escribe un entero mayor que cero"))
         return int(answer)
 
-    console.print(f"[bold]{NAME}[/bold] · configuración. Enter acepta el valor entre corchetes.")
-    choose("general.language", "Idioma", "es")
-    choose("ui.theme", "Apariencia", "auto")
-    provider = choose("llm.provider", "Proveedor del modelo", "openrouter")
+    console.print(
+        tr("[bold]{name}[/bold] · configuración. Enter acepta el valor entre corchetes.", name=NAME)
+    )
+    i18n.set_language(str(choose("general.language", tr("Idioma"), "es")))
+    choose("ui.theme", tr("Apariencia"), "auto")
+    provider = choose("llm.provider", tr("Proveedor del modelo"), "openrouter")
     if provider == "local":
-        ask("llm.local_url", "URL del servidor local", setup_app.DEFAULT_URL)
+        ask("llm.local_url", tr("URL del servidor local"), setup_app.DEFAULT_URL)
         local_url = str(values["llm.local_url"])
         api_key = get_env("VIGIL_LOCAL_LLM_API_KEY")
     else:
@@ -1306,17 +1478,17 @@ def _wizard(values: dict[str, object], fixed: set[str], check: bool) -> None:
         values["llm.model"] = _ask_model(provider, local_url, api_key, current, check)
     policy = choose(
         "general.data_policy",
-        "Política de datos",
+        tr("Política de datos"),
         "local" if provider == "local" else "remote_pseudonymized",
     )
     if provider != "local" and policy == "local":
-        _warn("con la política local el modelo remoto no recibirá datos de los casos")
-    ask("general.analyst", "Nombre del analista", getpass.getuser())
-    ask("general.artifact_dir", "Carpeta de originales", str(config.data_dir() / "artefactos"))
+        _warn(tr("con la política local el modelo remoto no recibirá datos de los casos"))
+    ask("general.analyst", tr("Nombre del analista"), getpass.getuser())
+    ask("general.artifact_dir", tr("Carpeta de originales"), str(config.data_dir() / "artefactos"))
     if "general.internal_domains" not in fixed:
         domains = _current("general.internal_domains", values, [])
         text = typer.prompt(
-            "Dominios internos, separados por comas (nunca se consultan fuera)",
+            tr("Dominios internos, separados por comas (nunca se consultan fuera)"),
             default=",".join(domains),
             show_default=bool(domains),
         )
@@ -1325,7 +1497,9 @@ def _wizard(values: dict[str, object], fixed: set[str], check: bool) -> None:
         active = _current("intel.providers", values, [])
         chosen = []
         for name, secret in setup_app.INTEL.items():
-            question = f"¿Consultar la reputación de los IOC en {name}? (salen de esta máquina)"
+            question = tr(
+                "¿Consultar la reputación de los IOC en {name}? (salen de esta máquina)", name=name
+            )
             if typer.confirm(question, default=name in active):
                 _ask_secret(secret, check)
                 chosen.append(name)
@@ -1333,11 +1507,11 @@ def _wizard(values: dict[str, object], fixed: set[str], check: bool) -> None:
     limits = setup_app.default_limits()
     ask(
         "limits.max_tool_calls",
-        "Máximo de herramientas por caso",
+        tr("Máximo de herramientas por caso"),
         limits.max_tool_calls,
         positive,
     )
-    ask("limits.max_tokens", "Máximo de tokens por caso", limits.max_tokens, positive)
+    ask("limits.max_tokens", tr("Máximo de tokens por caso"), limits.max_tokens, positive)
 
 
 def _missing_secrets(values: dict[str, object]) -> list[str]:
@@ -1420,7 +1594,10 @@ def init(
                     get_env("VIGIL_DATABASE_OWNER_URL")
                 )
                 managed_db = typer.confirm(
-                    f"¿Preparar la base de datos PostgreSQL en Docker ({database.CONTAINER})?",
+                    tr(
+                        "¿Preparar la base de datos PostgreSQL en Docker ({container})?",
+                        container=database.CONTAINER,
+                    ),
                     default=default,
                 )
         elif check and "llm.model" in values:
@@ -1435,33 +1612,41 @@ def init(
     except ERRORS as e:
         _fail(e)
         raise typer.Exit(2) from None
-    console.print(f"Configuración guardada en {path}.", markup=False)
+    console.print(tr("Configuración guardada en {path}.", path=path), markup=False)
     if managed_db:
         _managed_db()
     for name in _missing_secrets(values):
-        _warn(f"falta {name}: guárdala con vigil secret set {name}")
+        _warn(tr("falta {name}: guárdala con vigil secret set {name}", name=name))
     console.print(
-        "Listo. Prueba vigil demo con un caso sintético, o escribe vigil para abrir la sesión.",
+        tr("Listo. Prueba vigil demo con un caso sintético, o escribe vigil para abrir la sesión."),
         markup=False,
     )
 
 
 def _managed_db() -> None:
     console.print(
-        f"Preparando PostgreSQL en Docker ({database.CONTAINER}); la primera vez descarga "
-        f"{database.IMAGE} y tarda unos minutos.",
+        tr(
+            "Preparando PostgreSQL en Docker ({container}); la primera vez descarga "
+            "{image} y tarda unos minutos.",
+            container=database.CONTAINER,
+            image=database.IMAGE,
+        ),
         markup=False,
     )
     try:
         db = database.setup()
     except ERRORS as e:
         _fail(e)
-        console.print("Corrígelo y repite: vigil init --yes --managed-db", markup=False)
+        console.print(tr("Corrígelo y repite: vigil init --yes --managed-db"), markup=False)
         raise typer.Exit(2) from None
-    what = "creada" if db.created else "arrancada"
+    what = tr("creada") if db.created else tr("arrancada")
     console.print(
-        f"Base de datos {what} en 127.0.0.1:{db.port}, migrada y con el usuario de la "
-        "aplicación; las contraseñas están en el llavero.",
+        tr(
+            "Base de datos {what} en 127.0.0.1:{port}, migrada y con el usuario de la "
+            "aplicación; las contraseñas están en el llavero.",
+            what=what,
+            port=db.port,
+        ),
         markup=False,
     )
 
@@ -1472,7 +1657,7 @@ _CONFIG_KEY = typer.Argument(help="Clave sección.clave, p. ej. llm.model", show
 
 
 def _show_config() -> None:
-    console.print(f"Archivo: {config.config_path()}", markup=False)
+    console.print(tr("Archivo: {config_path}", config_path=config.config_path()), markup=False)
     for key in config.KEYS:
         value = get_env(config.KEYS[key]) or ""
         console.print(f"{key:24} {config.origin(key):32} {value}", markup=False)
@@ -1485,9 +1670,16 @@ def _show_config_value(key: str) -> None:
 
 def _set_config(key: str, value: str) -> None:
     path, shadowed = config.set_value(key, value)
-    console.print(f"{key} guardado en {path}.", markup=False)
+    if key == "general.language" and not shadowed:
+        i18n.set_language(value)
+    console.print(tr("{key} guardado en {path}.", key=key, path=path), markup=False)
     if shadowed:
-        _warn(f"la variable de entorno {shadowed} sigue mandando sobre el archivo")
+        _warn(
+            tr(
+                "la variable de entorno {shadowed} sigue mandando sobre el archivo",
+                shadowed=shadowed,
+            )
+        )
 
 
 @config_app.command("list")
@@ -1538,21 +1730,25 @@ def config_edit() -> None:
         subprocess.run([*_editor(), str(path)], check=True)
         config.read(path)
     except subprocess.CalledProcessError as e:
-        _fail(RuntimeError(f"el editor terminó con código {e.returncode}"))
+        _fail(
+            RuntimeError(tr("el editor terminó con código {returncode}", returncode=e.returncode))
+        )
         raise typer.Exit(2) from None
     except ERRORS as e:
         _fail(e)
-        console.print("Corrige el archivo con vigil config edit: así no arrancará.", markup=False)
+        console.print(
+            tr("Corrige el archivo con vigil config edit: así no arrancará."), markup=False
+        )
         raise typer.Exit(2) from None
-    console.print(f"{path} es válido.", markup=False)
+    console.print(tr("{path} es válido.", path=path), markup=False)
 
 
 # --- Diagnóstico (H6-07) ---
 
 _CHECK_MARK = {
-    "ok": "[green]ok   [/green]",
-    "aviso": "[yellow]aviso[/yellow]",
-    "fallo": "[red]fallo[/red]",
+    "ok": N_("[green]ok   [/green]"),
+    "aviso": N_("[yellow]aviso[/yellow]"),
+    "fallo": N_("[red]fallo[/red]"),
 }
 
 
@@ -1568,12 +1764,14 @@ def doctor(
     """
     checks = doctor_app.run(online=check)
     for c in checks:
-        console.print(f"{_CHECK_MARK[c.status]} {c.name}: {c.detail}", highlight=False)
+        console.print(f"{tr(_CHECK_MARK[c.status])} {c.name}: {c.detail}", highlight=False)
         if c.fix and c.status != "ok":
             console.print(f"{'':6}→ {c.fix}", markup=False, highlight=False)
     failed = sum(c.status == "fallo" for c in checks)
     warned = sum(c.status == "aviso" for c in checks)
-    console.print(f"{failed} fallos, {warned} avisos.", markup=False)
+    console.print(
+        tr("{failed} fallos, {warned} avisos.", failed=failed, warned=warned), markup=False
+    )
     if failed:
         raise typer.Exit(1)
 
@@ -1585,8 +1783,11 @@ def doctor(
 def demo() -> None:
     """Investiga un caso sintético de fuerza bruta SSH para probar VIGIL en un minuto."""
     console.print(
-        f"Alerta de demostración: {' con '.join(demo_app.FILES)} "
-        "(fuerza bruta SSH, datos sintéticos; nada sale de la máquina).",
+        tr(
+            "Alerta de demostración: {files} "
+            "(fuerza bruta SSH, datos sintéticos; nada sale de la máquina).",
+            files=tr(" con ").join(demo_app.FILES),
+        ),
         markup=False,
     )
     try:
@@ -1598,16 +1799,16 @@ def demo() -> None:
             ws.close()
     except ERRORS as e:
         _fail(e)
-        console.print("Comprueba la instalación con vigil doctor.", markup=False)
+        console.print(tr("Comprueba la instalación con vigil doctor."), markup=False)
         raise typer.Exit(2) from None
     _show_investigation(result)
     case_id = result.case.id
     steps = [
-        (f"vigil review {case_id}", "revisar y decidir"),
-        (f"vigil report {case_id} --format pdf", "informe"),
-        (f"vigil verify {case_id}", "verificar el ledger"),
-        (f"vigil, y luego /abrir {case_id}", "seguir en la sesión"),
+        (f"vigil review {case_id}", tr("revisar y decidir")),
+        (f"vigil report {case_id} --format pdf", tr("informe")),
+        (f"vigil verify {case_id}", tr("verificar el ledger")),
+        (tr("vigil, y luego /abrir {case_id}", case_id=case_id), tr("seguir en la sesión")),
     ]
-    console.print("\nSiguientes pasos:", markup=False)
+    console.print(tr("\nSiguientes pasos:"), markup=False)
     for command, what in steps:
         console.print(f"  {command:42} {what}", markup=False, highlight=False)

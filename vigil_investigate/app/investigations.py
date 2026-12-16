@@ -29,6 +29,7 @@ from vigil_investigate.domain.models import InvestigationState as State
 from vigil_investigate.evidence import ledger
 from vigil_investigate.evidence.citations import read_citations
 from vigil_investigate.evidence.store import ArtifactStore
+from vigil_investigate.i18n import tr
 from vigil_investigate.pcap.queue import MAX_CAPTURE_BYTES
 from vigil_investigate.playbooks import builtin_definition, builtin_ids
 from vigil_investigate.playbooks.schema import load_playbook
@@ -94,7 +95,7 @@ class _Window(BaseModel):
     @model_validator(mode="after")
     def _ordered(self) -> "_Window":
         if self.start is not None and self.end is not None and self.start >= self.end:
-            raise ValueError("window.start debe ser anterior a window.end")
+            raise ValueError(tr("window.start debe ser anterior a window.end"))
         return self
 
 
@@ -138,13 +139,13 @@ def _read_alert(path: Path) -> tuple[bytes, dict, _AlertInput]:
     with path.open("rb") as source:
         raw = source.read(_MAX_ALERT_BYTES + 1)
     if len(raw) > _MAX_ALERT_BYTES:
-        raise ValueError("La alerta supera 1 MiB")
+        raise ValueError(tr("La alerta supera 1 MiB"))
     try:
         payload = json.loads(raw.decode("utf-8-sig"))
         encoded = json.dumps(payload, ensure_ascii=False, allow_nan=False)
         encoded.encode("utf-8")
     except (ValueError, RecursionError):
-        raise ValueError("La alerta debe ser un objeto JSON válido en UTF-8") from None
+        raise ValueError(tr("La alerta debe ser un objeto JSON válido en UTF-8")) from None
     return raw, payload, _AlertInput.model_validate(payload)
 
 
@@ -280,15 +281,15 @@ def investigate_alert(
     playbook = PLAYBOOKS[inputs.alert_category]
     if artifact_path is not None:
         if playbook not in _ARTIFACT_PLAYBOOKS:
-            raise ValueError("--artifact se usa con suspicious_network_connection o phishing")
+            raise ValueError(tr("--artifact se usa con suspicious_network_connection o phishing"))
         artifact_path = artifact_path.expanduser()
         if not artifact_path.is_file():
-            raise ValueError("--artifact debe apuntar a un archivo regular")
+            raise ValueError(tr("--artifact debe apuntar a un archivo regular"))
         if (
             playbook == "suspicious-network-connection"
             and artifact_path.stat().st_size > MAX_CAPTURE_BYTES
         ):
-            raise ValueError("La captura supera el límite de 500 MB")
+            raise ValueError(tr("La captura supera el límite de 500 MB"))
     case = cases.open_case(conn, analyst, DataPolicy.LOCAL)
     original = cases.add_artifact(conn, store, case.id, alert_path, contents=raw)
     item = Alert(
@@ -302,7 +303,9 @@ def investigate_alert(
     try:
         conn.execute(sa.insert(alert).values(**item.model_dump()))
     except sa.exc.DataError:
-        raise ValueError("La alerta contiene datos incompatibles con el almacenamiento") from None
+        raise ValueError(
+            tr("La alerta contiene datos incompatibles con el almacenamiento")
+        ) from None
     ledger.append(
         conn,
         case.id,

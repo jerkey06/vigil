@@ -21,6 +21,7 @@ from alembic import command
 from alembic.config import Config
 
 from vigil_investigate.app import keychain
+from vigil_investigate.i18n import tr
 from vigil_investigate.settings import get_env
 
 CONTAINER = "vigil-db"
@@ -47,12 +48,20 @@ def _docker(*args: str, password: str | None = None, timeout: float = 600) -> st
             ["docker", *args], capture_output=True, text=True, timeout=timeout, env=env, check=False
         )
     except FileNotFoundError:
-        raise RuntimeError("Docker no está instalado: hace falta para la base gestionada") from None
+        raise RuntimeError(
+            tr("Docker no está instalado: hace falta para la base gestionada")
+        ) from None
     except subprocess.TimeoutExpired:
-        raise RuntimeError(f"docker {args[0]} no terminó a tiempo") from None
+        raise RuntimeError(tr("docker {args} no terminó a tiempo", args=args[0])) from None
     if done.returncode != 0:
         detail = (done.stderr or done.stdout).strip().splitlines()
-        raise RuntimeError(f"docker {args[0]} falló: {detail[-1] if detail else done.returncode}")
+        raise RuntimeError(
+            tr(
+                "docker {args} falló: {value}",
+                args=args[0],
+                value=detail[-1] if detail else done.returncode,
+            )
+        )
     return done.stdout.strip()
 
 
@@ -79,7 +88,7 @@ def _free_port(preferred: int = DEFAULT_PORT) -> int:
             except OSError:
                 continue
             return s.getsockname()[1]
-    raise RuntimeError("No hay un puerto libre en 127.0.0.1")
+    raise RuntimeError(tr("No hay un puerto libre en 127.0.0.1"))
 
 
 def url(user: str, password: str, port: int) -> str:
@@ -101,7 +110,9 @@ def wait_ready(database_url: str, timeout_s: float = READY_TIMEOUT_S) -> None:
             except sa.exc.OperationalError as e:
                 if time.monotonic() > deadline:
                     detail = str(e.orig).splitlines()[0] if e.orig else type(e).__name__
-                    raise RuntimeError(f"La base no respondió a tiempo: {detail}") from None
+                    raise RuntimeError(
+                        tr("La base no respondió a tiempo: {detail}", detail=detail)
+                    ) from None
                 time.sleep(1)
     finally:
         engine.dispose()
@@ -125,7 +136,7 @@ def migrate(owner_url: str) -> None:
 def ensure_app_user(owner_url: str, password: str, user: str = APP_USER) -> None:
     """Crea el usuario de la aplicación en vigil_app (de las migraciones) o le pone la clave."""
     if not password.replace("-", "").replace("_", "").isalnum():
-        raise ValueError("la contraseña generada solo puede tener letras, números, - y _")
+        raise ValueError(tr("la contraseña generada solo puede tener letras, números, - y _"))
     engine = sa.create_engine(owner_url)
     try:
         with engine.begin() as conn:
@@ -149,8 +160,11 @@ def setup(environ: MutableMapping[str, str] = os.environ) -> ManagedDb:
     if state is None:
         if owner_url is None and _exists("volume", VOLUME):
             raise RuntimeError(
-                f"El volumen {VOLUME} ya existe y no hay VIGIL_DATABASE_OWNER_URL para entrar. "
-                f"Si no necesitas sus datos: docker volume rm {VOLUME}"
+                tr(
+                    "El volumen {volume} ya existe y no hay VIGIL_DATABASE_OWNER_URL para entrar. "
+                    "Si no necesitas sus datos: docker volume rm {volume}",
+                    volume=VOLUME,
+                )
             )
         if owner_url is None:
             port = _free_port()
@@ -171,8 +185,11 @@ def setup(environ: MutableMapping[str, str] = os.environ) -> ManagedDb:
     else:
         if owner_url is None:
             raise RuntimeError(
-                f"El contenedor {CONTAINER} existe pero falta VIGIL_DATABASE_OWNER_URL "
-                "(vigil secret set VIGIL_DATABASE_OWNER_URL)"
+                tr(
+                    "El contenedor {container} existe pero falta VIGIL_DATABASE_OWNER_URL "
+                    "(vigil secret set VIGIL_DATABASE_OWNER_URL)",
+                    container=CONTAINER,
+                )
             )
         port = sa.engine.make_url(owner_url).port or DEFAULT_PORT
         if app_url is None or sa.engine.make_url(app_url).username != APP_USER:
@@ -187,7 +204,7 @@ def setup(environ: MutableMapping[str, str] = os.environ) -> ManagedDb:
         ensure_app_user(owner_url, sa.engine.make_url(app_url).password or "")
     except sa.exc.SQLAlchemyError as e:
         detail = str(getattr(e, "orig", None) or e).splitlines()[0]
-        raise RuntimeError(f"No se pudo preparar el esquema: {detail}") from None
+        raise RuntimeError(tr("No se pudo preparar el esquema: {detail}", detail=detail)) from None
     return ManagedDb(port=port, created=created)
 
 

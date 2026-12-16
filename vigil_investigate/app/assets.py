@@ -19,6 +19,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import Connection
 
 from vigil_investigate.domain.models import Severity
+from vigil_investigate.i18n import tr
 from vigil_investigate.storage.tables import asset
 
 MAX_BYTES = 10 * 1024 * 1024
@@ -55,22 +56,22 @@ def _rows(path: Path, data: bytes) -> list[dict]:
         if isinstance(loaded, dict) and set(loaded) == {"assets"}:
             loaded = loaded["assets"]
         if not isinstance(loaded, list) or not all(isinstance(r, dict) for r in loaded):
-            raise ValueError("El YAML debe ser una lista de activos (o assets: [...])")
+            raise ValueError(tr("El YAML debe ser una lista de activos (o assets: [...])"))
         return loaded
-    raise ValueError("El inventario debe ser .csv, .yaml o .yml")
+    raise ValueError(tr("El inventario debe ser .csv, .yaml o .yml"))
 
 
 def parse_inventory(path: Path) -> tuple[list[Asset], str]:
     """Valida todo el archivo antes de importar nada. Devuelve los activos y su SHA-256."""
     path = path.expanduser()
     if path.stat().st_size > MAX_BYTES:
-        raise ValueError("El inventario supera el tamaño máximo (10 MB)")
+        raise ValueError(tr("El inventario supera el tamaño máximo (10 MB)"))
     data = path.read_bytes()
     rows = _rows(path, data)
     if not rows:
-        raise ValueError("El inventario no tiene activos")
+        raise ValueError(tr("El inventario no tiene activos"))
     if len(rows) > MAX_ASSETS:
-        raise ValueError(f"El inventario supera {MAX_ASSETS} activos")
+        raise ValueError(tr("El inventario supera {max_assets} activos", max_assets=MAX_ASSETS))
     assets, seen = [], set()
     for n, row in enumerate(rows, start=1):
         try:
@@ -79,9 +80,11 @@ def parse_inventory(path: Path) -> tuple[list[Asset], str]:
             problems = "; ".join(
                 f"{'.'.join(map(str, err['loc'])) or 'fila'}: {err['msg']}" for err in e.errors()
             )
-            raise ValueError(f"Activo {n}: {problems}") from None
+            raise ValueError(tr("Activo {n}: {problems}", n=n, problems=problems)) from None
         if item.hostname in seen:
-            raise ValueError(f"Activo {n}: {item.hostname} está repetido")
+            raise ValueError(
+                tr("Activo {n}: {hostname} está repetido", n=n, hostname=item.hostname)
+            )
         seen.add(item.hostname)
         assets.append(item)
     return assets, hashlib.sha256(data).hexdigest()

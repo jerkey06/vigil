@@ -117,8 +117,10 @@ def test_interactive_init_validates_key_and_model(cfg, net, memory_keyring):
     res = CliRunner().invoke(app, ["init"], input="\n".join(answers) + "\n")
     assert res.exit_code == 0, res.output
     assert "sk-buena" not in res.output
-    assert "rechazó la clave" in res.output
-    assert "¿Quizá" in res.output
+    # Desde la primera respuesta (idioma en) el asistente sigue en inglés.
+    assert "Appearance (auto, dark, light, plain)" in res.output
+    assert "rejected the key" in res.output
+    assert "Did you mean" in res.output
     assert memory_keyring.store[("vigil", "OPENROUTER_API_KEY")] == "sk-buena"
     assert tomllib.loads(cfg.read_text(encoding="utf-8")) == {
         "general": {

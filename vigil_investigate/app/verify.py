@@ -18,6 +18,7 @@ from vigil_investigate.domain.models import InvestigationState as S
 from vigil_investigate.domain.models import LedgerEntry
 from vigil_investigate.evidence import ledger, signing
 from vigil_investigate.evidence.store import ArtifactStore
+from vigil_investigate.i18n import tr
 from vigil_investigate.storage.tables import artifact, final_report, investigation
 
 
@@ -49,10 +50,17 @@ def _final_problems(
     for language, meta in final.content.get("reports", {}).items():
         row = stored.pop(language, None)
         if row is None:
-            problems.append(f"versión final ({language}): falta en la base")
+            problems.append(tr("versión final ({language}): falta en la base", language=language))
         elif hashlib.sha256(row.content.encode("utf-8")).hexdigest() != meta.get("sha256"):
-            problems.append(f"versión final ({language}): no coincide con su hash del ledger")
-    problems += [f"versión final ({lang}): no figura en el ledger" for lang in stored]
+            problems.append(
+                tr(
+                    "versión final ({language}): no coincide con su hash del ledger",
+                    language=language,
+                )
+            )
+    problems += [
+        tr("versión final ({language}): no figura en el ledger", language=lang) for lang in stored
+    ]
 
     signature = next(
         (
@@ -63,16 +71,16 @@ def _final_problems(
         None,
     )
     if signature is None:
-        return [*problems, "la versión final no está firmada"], None
+        return [*problems, tr("la versión final no está firmada")], None
     if signature.content.get("signed_hash") != final.entry_hash:
-        return [*problems, "la firma no corresponde a la versión final"], None
+        return [*problems, tr("la firma no corresponde a la versión final")], None
     if public is None:
         return [
             *problems,
-            "firma sin comprobar: falta VIGIL_SIGNING_PUBLIC_KEY (o VIGIL_SIGNING_KEY)",
+            tr("firma sin comprobar: falta VIGIL_SIGNING_PUBLIC_KEY (o VIGIL_SIGNING_KEY)"),
         ], None
     if error := signing.check(public, case_id, signature.content):
-        return [*problems, f"firma: {error}"], None
+        return [*problems, tr("firma: {error}", error=error)], None
     return problems, signing.fingerprint(public)
 
 
@@ -86,7 +94,7 @@ def verify_case(
         sa.select(investigation.c.state).where(investigation.c.id == case_id)
     ).scalar_one_or_none()
     if state is None:
-        raise LookupError(f"No existe el caso {case_id}")
+        raise LookupError(tr("No existe el caso {case_id}", case_id=case_id))
 
     chain = ledger.entries(conn, case_id)
     problems = [f"ledger, {p}" for p in ledger.verify_chain(chain)]
@@ -100,16 +108,24 @@ def verify_case(
         try:
             intact = store.verify(f.sha256)
         except FileNotFoundError:
-            problems.append(f"artefacto {f.id} ({f.name}): falta el original en el almacén")
+            problems.append(
+                tr("artefacto {id} ({name}): falta el original en el almacén", id=f.id, name=f.name)
+            )
             continue
         if not intact:
-            problems.append(f"artefacto {f.id} ({f.name}): el original no coincide con su SHA-256")
+            problems.append(
+                tr(
+                    "artefacto {id} ({name}): el original no coincide con su SHA-256",
+                    id=f.id,
+                    name=f.name,
+                )
+            )
 
     final_problems, signed_by = _final_problems(conn, case_id, chain, public_key)
     problems += final_problems
     approved = any(e.entry_type == "report_final" for e in chain)
     if state in (S.CERRADA, S.ESCALADA) and not approved:
-        problems.append("caso aprobado sin versión final firmada")
+        problems.append(tr("caso aprobado sin versión final firmada"))
     return VerifyReport(
         case_id=case_id,
         ledger_entries=len(chain),
