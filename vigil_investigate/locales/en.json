@@ -124,7 +124,6 @@
  "artefacto {id} ({name}): falta el original en el almacén": "artifact {id} ({name}): the original is missing from the store",
  "Falta la variable de entorno {name}": "The environment variable {name} is missing",
  "No se pudo conectar a la base de datos: {detail}": "Could not connect to the database: {detail}",
- "Comandos:\n  /nuevo            crea un caso y lo deja abierto\n  /abrir <caso>     abre un caso existente\n  /adjuntar <ruta>  añade y describe un original; analiza cabeceras y MIME si es correo\n  /estado           estado, originales, herramientas ejecutadas y evidencias\n  /politica [local|seudonimizado|remoto]\n                    muestra o cambia a qué proveedores LLM pueden ir los datos\n  /aprobar <IOC-…>  aprueba consultar fuera una URL con parámetros (intel.lookup)\n  /verificar        verifica el ledger y los originales del caso\n  /config [clave [valor]]\n                    muestra los ajustes, uno solo, o lo cambia (p. ej. llm.model)\n  /casos            lista los casos recientes\n  /ayuda            esta ayuda\n  /salir            termina (también Ctrl-D)": "Commands:\n  /nuevo            creates a case and keeps it open\n  /abrir <case>     opens an existing case\n  /adjuntar <path>  adds and describes an original; parses email headers/MIME\n  /estado           state, originals, tools run and evidence\n  /politica [local|seudonimizado|remoto]\n                    shows or changes which LLM providers the data may go to\n  /aprobar <IOC-…>  approves looking up a URL with parameters (intel.lookup)\n  /verificar        verifies the ledger and the case originals\n  /config [key [value]]\n                    shows the settings, one, or changes it (e.g. llm.model)\n  /casos            lists recent cases\n  /ayuda            this help\n  /salir            quits (also Ctrl-D)",
  "solo local": "local only",
  "remoto con seudonimización": "remote with pseudonymization",
  "remoto": "remote",
@@ -274,7 +273,6 @@
  "vigil, y luego /abrir {case_id}": "vigil, then /abrir {case_id}",
  "seguir en la sesión": "continue in the session",
  "Primera vez con {name}: vamos a configurarlo.": "First time with {name}: let's set it up.",
- "El agente conversacional llega con H1-11. Por ahora usa los comandos (/ayuda).": "The conversational agent arrives with H1-11. For now use the commands (/ayuda).",
  "Comando desconocido: {command} (/ayuda)": "Unknown command: {command} (/ayuda)",
  "No hay un caso abierto: usa /nuevo o /abrir <caso>": "No case is open: use /nuevo or /abrir <case>",
  "Uso: /abrir <caso>": "Usage: /abrir <case>",
@@ -398,5 +396,16 @@
  "Verifica la cadena del ledger y los hashes de los originales del caso.": "Verifies the ledger chain and the hashes of the case originals.",
  "ID del caso, p. ej. INC-00142": "Case ID, e.g. INC-00142",
  "Lista los casos, del más reciente al más antiguo.": "Lists the cases, from newest to oldest.",
- "Número máximo de casos": "Maximum number of cases"
+ "Número máximo de casos": "Maximum number of cases",
+ "Escribe en lenguaje natural (p. ej. \"investiga alerta.json con auth.log\") o usa un comando:\n  /nuevo            crea un caso y lo deja abierto\n  /abrir <caso>     abre un caso existente\n  /adjuntar <ruta>  añade y describe un original; analiza cabeceras y MIME si es correo\n  /estado           estado, originales, herramientas ejecutadas y evidencias\n  /politica [local|seudonimizado|remoto]\n                    muestra o cambia a qué proveedores LLM pueden ir los datos\n  /aprobar <IOC-…>  aprueba consultar fuera una URL con parámetros (intel.lookup)\n  /verificar        verifica el ledger y los originales del caso\n  /config [clave [valor]]\n                    muestra los ajustes, uno solo, o lo cambia (p. ej. llm.model)\n  /casos            lista los casos recientes\n  /ayuda            esta ayuda\n  /salir            termina (también Ctrl-D)": "Write in natural language (e.g. \"investigate alert.json with auth.log\") or use a command:\n  /nuevo            creates a case and keeps it open\n  /abrir <case>     opens an existing case\n  /adjuntar <path>  adds and describes an original; parses email headers/MIME\n  /estado           state, originals, tools run and evidence\n  /politica [local|seudonimizado|remoto]\n                    shows or changes which LLM providers the data may go to\n  /aprobar <IOC-…>  approves looking up a URL with parameters (intel.lookup)\n  /verificar        verifies the ledger and the case originals\n  /config [key [value]]\n                    shows the settings, one, or changes it (e.g. llm.model)\n  /casos            lists recent cases\n  /ayuda            this help\n  /salir            quits (also Ctrl-D)",
+ "He parado tras {steps} pasos sin terminar la petición.": "I stopped after {steps} steps without finishing the request.",
+ "No existe la herramienta {name}": "Tool {name} does not exist",
+ "No hay un caso abierto": "No case is open",
+ "El usuario no ha escrito la ruta {path}: pídesela": "The user has not typed the path {path}: ask for it",
+ "La política de datos por defecto es solo local y {name} es un proveedor remoto. Usa un modelo local o cambia general.data_policy con /config.": "The default data policy is local only and {name} is a remote provider. Use a local model or change general.data_policy with /config.",
+ "La evidencia {evidence_id} no coincide con su hash": "Evidence {evidence_id} does not match its hash",
+ "No existe la evidencia {evidence_id} en el caso {case_id}": "Evidence {evidence_id} does not exist in case {case_id}",
+ "Caso activo: {case_id}": "Active case: {case_id}",
+ "⚠ La respuesta cita evidencias que no existen en el caso: {ids}": "⚠ The answer cites evidence that does not exist in the case: {ids}",
+ "error: {error}": "error: {error}"
 }

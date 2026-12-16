@@ -20,9 +20,8 @@ from rich.table import Table
 from rich.text import Text
 
 from vigil_investigate import i18n, observability
-from vigil_investigate.app import assets as assets_uc
-from vigil_investigate.app import attack as attack_app_uc
 from vigil_investigate.app import (
+    agent,
     captures,
     cases,
     config,
@@ -34,6 +33,8 @@ from vigil_investigate.app import (
     reports,
     workspace,
 )
+from vigil_investigate.app import assets as assets_uc
+from vigil_investigate.app import attack as attack_app_uc
 from vigil_investigate.app import corrections as corrections_app
 from vigil_investigate.app import demo as demo_app
 from vigil_investigate.app import doctor as doctor_app
@@ -86,7 +87,7 @@ console = Console()
 
 ERRORS = (LookupError, RuntimeError, ValueError, OSError)
 
-HELP = N_("""Comandos:
+HELP = N_("""Escribe en lenguaje natural (p. ej. "investiga alerta.json con auth.log") o usa un comando:
   /nuevo            crea un caso y lo deja abierto
   /abrir <caso>     abre un caso existente
   /adjuntar <ruta>  añade y describe un original; analiza cabeceras y MIME si es correo
@@ -170,7 +171,15 @@ def _first_run() -> bool:
 class Session:
     def __init__(self, ws: workspace.Workspace) -> None:
         self.ws = ws
-        self.case_id: str | None = None
+        self.agent = agent.Agent(ws, _analyst())
+
+    @property
+    def case_id(self) -> str | None:
+        return self.agent.case_id
+
+    @case_id.setter
+    def case_id(self, value: str | None) -> None:
+        self.agent.case_id = value
 
     def handle(self, line: str) -> bool:
         """Ejecuta una línea. Devuelve False para terminar."""
@@ -179,9 +188,10 @@ class Session:
         if not command:
             return True
         if not command.startswith("/"):
-            console.print(
-                tr("El agente conversacional llega con H1-11. Por ahora usa los comandos (/ayuda).")
-            )
+            try:
+                self.talk(line.strip())
+            except ERRORS as e:
+                _fail(e)
             return True
         if command == "/salir":
             return False
@@ -207,6 +217,28 @@ class Session:
         except ERRORS as e:
             _fail(e)
         return True
+
+    def talk(self, text: str) -> None:
+        self.agent.analyst = _analyst()  # /config puede haberlo cambiado
+        before = self.case_id
+        try:
+            reply = self.agent.ask(text, _show_agent_tool)
+        finally:
+            if self.case_id != before:
+                console.print(
+                    tr("Caso activo: {case_id}", case_id=self.case_id), style="dim", markup=False
+                )
+        # Text y no markup: la respuesta la escribe el modelo.
+        console.print(Text(reply.text or tr("(sin texto)")), highlight=False)
+        if reply.unknown_citations:
+            console.print(
+                tr(
+                    "⚠ La respuesta cita evidencias que no existen en el caso: {ids}",
+                    ids=", ".join(reply.unknown_citations),
+                ),
+                style="yellow",
+                markup=False,
+            )
 
     def _case(self) -> str:
         if self.case_id is None:
@@ -246,15 +278,7 @@ class Session:
             raise ValueError(tr("Uso: /adjuntar <ruta>"))
         case_id = self._case()
         with self.ws.transaction() as conn:
-            item = cases.add_artifact(conn, self.ws.store, case_id, Path(arg).expanduser())
-            args = {"artifact_id": item.id}
-            result = cases.run_tool(conn, self.ws.store, case_id, "artifact.describe", args)
-            mail = None
-            if (
-                Path(item.name).suffix.casefold() == ".eml"
-                or result.summary.get("detected_type") == "email"
-            ):
-                mail = cases.run_tool(conn, self.ws.store, case_id, "email.analyze", args)
+            item, results = cases.attach(conn, self.ws.store, case_id, Path(arg).expanduser())
         console.print(
             tr(
                 "Original {item_id}: {item_name} ({size_bytes} bytes)",
@@ -265,9 +289,8 @@ class Session:
             markup=False,
         )
         console.print(f"sha256 {item.sha256}", highlight=False)
-        _show_tool("artifact.describe", result)
-        if mail is not None:
-            _show_tool("email.analyze", mail)
+        for name, result in results.items():
+            _show_tool(name, result)
 
     def status(self, _: str) -> None:
         case_id = self._case()
@@ -386,6 +409,12 @@ def session() -> None:
                 break
     finally:
         ws.close()
+
+
+def _show_agent_tool(name: str, error: str | None) -> None:
+    # Text: el nombre lo propone el modelo y el error puede incluir datos de un archivo.
+    status = tr("error: {error}", error=error) if error else "ok"
+    console.print(Text(f"● {name} → {status}", style="red" if error else "green"))
 
 
 def _show_tool(name: str, r) -> None:
