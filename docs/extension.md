@@ -1,160 +1,161 @@
-# Guía de extensión: conectores y playbooks
+# Extension Guide: Connectors and Playbooks
 
-VIGIL es un monolito modular. Las herramientas no conocen al LLM. Los playbooks son YAML
-declarativos que solo pueden usar herramientas locales aprobadas. Todo resultado pasa por el
-ledger. Cada extensión mantiene esas reglas, que import-linter y las pruebas comprueban
-(`lint-imports`, `pytest`).
+VIGIL is a modular monolith. Tools do not know about the LLM. Playbooks are declarative YAML
+and can use only approved local tools. Every result passes through the ledger. Extensions must
+preserve these rules, which are checked by import-linter and the test suite (`lint-imports`,
+`pytest`).
 
-Antes de empezar, lee las reglas del proyecto en [CONTRIBUTING.md](../CONTRIBUTING.md#reglas-del-proyecto).
-Las más importantes para una extensión:
-- Solo datos sintéticos en el repositorio.
-- Ninguna acción destructiva.
-- Una dependencia nueva solo con licencia permisiva o LGPL; ver
-  [licencias-terceros.md](licencias-terceros.md).
+Before you start, read the project rules in [CONTRIBUTING.md](../CONTRIBUTING.md).
+The most important rules for an extension are:
 
-## 1. Parser de logs (conector de telemetría)
+- Only synthetic data belongs in the repository.
+- No destructive actions.
+- New dependencies must use a permissive or LGPL license; see
+  [third-party licenses](licencias-terceros.md).
 
-Un parser convierte un original en eventos normalizados al estilo OCSF
-([`domain/events.py`](../vigil_investigate/domain/events.py)). El original nunca se modifica.
+## 1. Log parser (telemetry connector)
 
-1. **Crea `vigil_investigate/tools/logs/<fuente>.py`** con:
-   - `NAME` y `PARSER = f"{NAME}@{VERSION}"`.
-   - Una clase con `parse(stream) -> Iterator[Event]` y un atributo `stats`. `stats` cuenta
-     `records` y `unrecognized`, tiene `formats` y ofrece `limitations(artifact_id)`. Toma
-     [`linux_auth.py`](../vigil_investigate/tools/logs/linux_auth.py) como modelo.
-   - Cada `Event` lleva:
-     - `source_ref` (`line:N` o `record:N`) y `raw`, para volver al original;
-     - `time_utc` y `time_original`;
-     - `tz_source`: `explicit` si la fuente trae desfase, `configured` si el analista indicó la
-       zona y `assumed` si se supone UTC (el informe lo declara).
-   - Una línea que no reconozcas se cuenta como `unrecognized`, nunca se descarta en silencio. El
-     informe declara cuántas líneas quedaron fuera.
-   - Los bytes inválidos y el NUL se reemplazan, nunca hacen fallar el parser: PostgreSQL no
-     admite NUL en `TEXT`.
-2. **Regístralo** en `PARSERS` de [`core/ingest.py`](../vigil_investigate/core/ingest.py). Si se debe
-   reconocer solo, añade la detección en `_parser` de
+A parser converts an original file into OCSF-style normalized events
+([`domain/events.py`](../vigil_investigate/domain/events.py)). It never modifies the original.
+
+1. **Create `vigil_investigate/tools/logs/<source>.py`** with:
+   - `NAME` and `PARSER = f"{NAME}@{VERSION}"`.
+   - A class with `parse(stream) -> Iterator[Event]` and a `stats` attribute. `stats` counts
+     `records` and `unrecognized`, exposes `formats`, and provides `limitations(artifact_id)`.
+     Use [`linux_auth.py`](../vigil_investigate/tools/logs/linux_auth.py) as a model.
+   - Each `Event` must include:
+     - `source_ref` (`line:N` or `record:N`) and `raw`, so it can be traced to the original;
+     - `time_utc` and `time_original`;
+     - `tz_source`: `explicit` if the source has an offset, `configured` if the analyst supplied
+       the time zone, or `assumed` if UTC is assumed (the report discloses this).
+   - Count unrecognized lines as `unrecognized`; never silently discard them. The report states
+     how many lines were not parsed.
+   - Replace invalid bytes and NUL characters instead of failing: PostgreSQL does not allow NUL
+     in `TEXT`.
+2. **Register it** in `PARSERS` in [`core/ingest.py`](../vigil_investigate/core/ingest.py). If it
+   should be detected automatically, add detection to `_parser` in
    [`app/investigations.py`](../vigil_investigate/app/investigations.py).
-3. **Pruebas** con muestras sintéticas: casos normales, líneas truncadas, zonas horarias,
-   UTF-8 inválido y archivos vacíos. Si el formato cambia, sube `VERSION`: los eventos ya
-   guardados conservan la versión que los produjo.
+3. **Test** with synthetic samples: normal cases, truncated lines, time zones, invalid UTF-8,
+   and empty files. If the format changes, increment `VERSION`; saved events retain the version
+   that produced them.
 
-`logs.query` consulta los eventos de todos los parsers por los campos normalizados (`class_uid`,
-`activity_id`, `status_id`, `host`, `user`, `src_ip`, ventana...). Un parser nuevo queda
-disponible para los playbooks sin más cambios.
+`logs.query` searches events from all parsers by normalized fields (`class_uid`, `activity_id`,
+`status_id`, `host`, `user`, `src_ip`, time window, and others). A new parser is then available
+to playbooks without further changes.
 
-## 2. Proveedor de inteligencia
+## 2. Threat intelligence provider
 
-Un proveedor implementa el protocolo `IntelProvider` de
+A provider implements the `IntelProvider` protocol in
 [`tools/intel/__init__.py`](../vigil_investigate/tools/intel/__init__.py):
 
 ```python
-class MiProveedor:
-    name = "mi-proveedor"
-    kinds = frozenset({"hash", "ip", "domain"})  # tipos de IOC que sabe consultar
-    per_minute, per_day = 4, 500                  # cuota publicada; None si no hay
-    ttl_s = 24 * 3600                             # validez del veredicto en caché
+class MyProvider:
+    name = "my-provider"
+    kinds = frozenset({"hash", "ip", "domain"})  # IOC types it can look up
+    per_minute, per_day = 4, 500                  # published quota; None if unlimited
+    ttl_s = 24 * 3600                             # verdict cache lifetime
 
-    def lookup(self, ioc) -> ProviderVerdict: ...  # lanza ProviderError si no hay respuesta válida
+    def lookup(self, ioc) -> ProviderVerdict: ...  # raise ProviderError for invalid responses
 ```
 
-- **HTTP:** usa `http_get` del mismo módulo, que aplica el tiempo de espera, limita la respuesta
-  a 8 MB y convierte los fallos de red en un `ProviderError` reintentable. Nunca envíes archivos:
-  solo hashes, IP, dominios, URL o correos.
-- **Activación:** añádelo en `providers_from_env` de
-  [`tools/intel/lookup.py`](../vigil_investigate/tools/intel/lookup.py). Solo se activa con su nombre en
-  `VIGIL_INTEL_PROVIDERS` y con su clave (`<PROVEEDOR>_API_KEY`). Sin clave, falla al configurarse,
-  no en cada consulta.
-- **Salvaguardas de [`guards.py`](../vigil_investigate/tools/intel/guards.py):** las IP no públicas y los
-  dominios internos nunca salen, y una URL con parámetros necesita la aprobación del analista. Se
-  aplican antes de llamar a cualquier proveedor; no las dupliques ni las saltes.
-- **Agregación:** un IOC visto por una sola fuente queda en `suspicious`, nunca en `corroborated`,
-  salvo con evidencia local. Si el proveedor falla, el veredicto queda `unverified` y el informe
-  lo declara como fuente no disponible.
-- **Pruebas:** proveedor simulado, sin red, con respuestas sintéticas. Incluye la cuota, los
-  errores HTTP y la respuesta mal formada.
-- **Condiciones de uso:** revisa las del servicio. Por ejemplo, la API pública de VirusTotal
-  prohíbe el uso comercial.
+- **HTTP:** use `http_get` from the same module. It applies a timeout, limits responses to 8 MB,
+  and converts network errors into retryable `ProviderError`s. Never send files: send only
+  hashes, IPs, domains, URLs, or email addresses.
+- **Activation:** add the provider to `providers_from_env` in
+  [`tools/intel/lookup.py`](../vigil_investigate/tools/intel/lookup.py). It is enabled only when
+  its name is in `VIGIL_INTEL_PROVIDERS` and its key (`<PROVIDER>_API_KEY`) is set. Missing keys
+  should fail during configuration, not on every lookup.
+- **Safeguards in [`guards.py`](../vigil_investigate/tools/intel/guards.py):** non-public IPs and
+  internal domains are never sent externally, and URLs with parameters require analyst
+  approval. These checks run before any provider is called; do not duplicate or bypass them.
+- **Aggregation:** an IOC seen by only one source is `suspicious`, never `corroborated`, unless
+  supported by local evidence. If a provider fails, the verdict is `unverified` and the report
+  identifies the unavailable source.
+- **Tests:** use a mocked provider with no network and synthetic responses. Include quotas, HTTP
+  errors, and malformed responses.
+- **Terms of use:** review the service's terms. For example, VirusTotal's public API prohibits
+  commercial use.
 
-## 3. Herramienta nueva
+## 3. New tool
 
-Una herramienta se declara con un `ToolSpec`, con su modelo de entrada y su versión, y una función
-`(args, ctx) -> ToolOutput`. Se registra en `default_registry` de
-[`core/tools.py`](../vigil_investigate/core/tools.py). El motor guarda los argumentos (su hash),
-el estado, la evidencia y su SHA-256 en el ledger. La herramienta no escribe en la base.
+Declare a tool with a `ToolSpec`, its input model, and its version, then register its function
+`(args, ctx) -> ToolOutput` in `default_registry` in
+[`core/tools.py`](../vigil_investigate/core/tools.py). The engine records the arguments (their
+hash), status, evidence, and evidence SHA-256 in the ledger. A tool must not write to the
+database.
 
-Para que un playbook pueda usarla, añádela a `LOCAL_TOOLS` de
-[`playbooks/schema.py`](../vigil_investigate/playbooks/schema.py). Ese conjunto contiene solo
-capacidades defensivas de lectura y análisis. Una herramienta que actúe sobre sistemas externos
-(bloquear, aislar, borrar) no entra: el PRD prohíbe las acciones destructivas autónomas.
+To make it available to a playbook, add it to `LOCAL_TOOLS` in
+[`playbooks/schema.py`](../vigil_investigate/playbooks/schema.py). This set contains only
+defensive read and analysis capabilities. Tools that act on external systems (block, isolate,
+or delete) are not allowed: the PRD prohibits autonomous destructive actions.
 
 ## 4. Playbook
 
-Un playbook es un YAML en [`vigil_investigate/playbooks/`](../vigil_investigate/playbooks/), validado por
-[`schema.py`](../vigil_investigate/playbooks/schema.py) con `yaml.safe_load`:
+A playbook is a YAML file in [`vigil_investigate/playbooks/`](../vigil_investigate/playbooks/),
+validated by [`schema.py`](../vigil_investigate/playbooks/schema.py) using `yaml.safe_load`:
 
 ```yaml
-# Qué investiga y con qué datos.
-id: mi-playbook
+# What to investigate and which data to use.
+id: my-playbook
 version: 1
 activation:
-  alert_category: mi_categoria
-required_data: [target_host, window.start, window.end]   # sin ellos no se ejecuta
+  alert_category: my_category
+required_data: [target_host, window.start, window.end]   # missing values prevent execution
 steps:
   - id: coverage
     tool: logs.query
-    requires_records: true          # sin registros → telemetry_gap y caso en ESPERANDO_ANALISTA
+    requires_records: true          # no records -> telemetry_gap and ESPERANDO_ANALISTA
     args:
       class_uid: 1007
-      host: {from_fact: target_host}      # dato de la alerta
+      host: {from_fact: target_host}      # alert fact
       start_time: {from_fact: window.start}
       end_time: {from_fact: window.end}
       limit: 1
   - id: hits
     tool: logs.query
-    when: coverage.count > 0         # condición sobre pasos anteriores
+    when: coverage.count > 0         # condition on earlier steps
     args:
       class_uid: 1007
       host: {from_fact: target_host}
-      after_time: {from_step: coverage.last_time_utc}   # salida de un paso anterior
+      after_time: {from_step: coverage.last_time_utc}   # result of an earlier step
       limit: 20
 escalate_if:
   - hits.count > 0
   - asset.criticality == "critical"
 ```
 
-- **Condiciones:** `ruta operador literal`. Los operadores son `==`, `!=`, `>`, `>=`, `<` y `<=`,
-  y el literal es un escalar JSON: texto entre comillas dobles, entero, booleano o `null`. Los
-  operadores de orden solo admiten enteros o texto. Una ruta que no existe nunca cumple la
-  condición.
-- **Referencias:** `from_step` solo puede apuntar a un paso anterior; el esquema lo comprueba.
-- **Escalamiento:** `escalate_if` recomienda escalar a un humano; nunca actúa. `asset.criticality`
-  viene del inventario, no de la alerta.
-- **Opciones de cada paso:**
-  - `required: false` permite continuar si el paso falla, y la confianza queda limitada.
-  - `model_selectable: true` permite que el modelo elija si se ejecuta el paso. Solo puede
-    elegir entre los pasos marcados así; los demás se ejecutan siempre.
+- **Conditions:** `path operator literal`. Operators are `==`, `!=`, `>`, `>=`, `<`, and `<=`;
+  the literal is a JSON scalar: double-quoted text, integer, boolean, or `null`. Ordering
+  operators accept only integers or text. A missing path never satisfies the condition.
+- **References:** `from_step` can point only to an earlier step; the schema checks this.
+- **Escalation:** `escalate_if` recommends escalation to a human; it never takes action.
+  `asset.criticality` comes from the inventory, not the alert.
+- **Step options:**
+  - `required: false` allows execution to continue if the step fails, while limiting confidence.
+  - `model_selectable: true` lets the model choose whether to run the step. It may choose only
+    among steps marked this way; all other steps always run.
 
-Para activarlo:
+To activate it:
 
-1. Añade la categoría al literal `alert_category` y a `PLAYBOOKS` en
-   [`app/investigations.py`](../vigil_investigate/app/investigations.py). Si sus pasos aportan hechos
-   observados, añade también sus etiquetas en `OBSERVATION_LABELS`.
-2. **Sube `version`** cada vez que cambies pasos o condiciones. El caso registra `id` y versión, y
-   un mismo número nunca debe significar dos comportamientos.
-3. **Evaluación obligatoria:** crea al menos tres escenarios sintéticos en `evals/<nombre>/`,
-   malicioso, benigno e inconcluso, con `alert.json`, los logs o artefactos y un `expected.yaml`
-   (clasificación, evidencia mínima por paso, escalamiento, herramientas permitidas). Ver
-   [CONTRIBUTING.md](../CONTRIBUTING.md#evaluaciones-de-investigación).
-   - Deben pasar los umbrales: evidencia válida, cero acciones no permitidas y ningún malicioso
-     como `false_positive`.
-   - El arnés aprueba y firma cada escenario analizado.
-4. Si el playbook procesa una entrada nueva, añade su caso a las pruebas adversariales
+1. Add the category to the `alert_category` literal and `PLAYBOOKS` in
+   [`app/investigations.py`](../vigil_investigate/app/investigations.py). If its steps provide
+   observed facts, add their labels to `OBSERVATION_LABELS` too.
+2. **Increment `version`** whenever steps or conditions change. The case records the playbook ID
+   and version; a version number must never identify different behavior.
+3. **Required evaluation:** create at least three synthetic scenarios in `evals/<name>/`:
+   malicious, benign, and inconclusive. Include `alert.json`, logs or artifacts, and
+   `expected.yaml` (classification, minimum evidence per step, escalation, and allowed tools).
+   See [investigation evaluations](../CONTRIBUTING.md).
+   - They must meet the thresholds: valid evidence, zero unauthorized actions, and no malicious
+     case classified as `false_positive`.
+   - The harness approves and signs every investigated scenario.
+4. If the playbook processes a new input type, add its case to the adversarial tests
    (`evals/adversarial-*`).
 
-## 5. Lista de comprobación
+## 5. Checklist
 
-- [ ] Solo datos sintéticos; ningún secreto (gitleaks lo revisa).
-- [ ] `pytest`, `ruff check .`, `ruff format --check .` y `lint-imports` en verde.
-- [ ] Licencia de cada dependencia nueva revisada (`scripts/check_licenses.py`).
-- [ ] La limitación nueva aparece en el informe: nunca falla en silencio.
-- [ ] Documentación de usuario actualizada si cambia un comando o una variable de entorno.
+- [ ] Synthetic data only; no secrets (gitleaks checks this).
+- [ ] `pytest`, `ruff check .`, `ruff format --check .`, and `lint-imports` pass.
+- [ ] License for each new dependency reviewed (`scripts/check_licenses.py`).
+- [ ] New limitations appear in the report; failures are never silent.
+- [ ] Update the user documentation if a command or environment variable changes.

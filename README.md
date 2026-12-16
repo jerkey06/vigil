@@ -6,110 +6,110 @@
 
 *Every alert has a story. VIGIL finds it.*
 
-VIGIL vigila señales, investiga alertas y correlaciona evidencias para ayudarte a entender
-qué sucede dentro de tu infraestructura.
+VIGIL monitors signals, investigates alerts, and correlates evidence to help you understand
+what is happening across your infrastructure.
 
 [![CI](https://github.com/jerkey06/vigil/actions/workflows/ci.yml/badge.svg)](https://github.com/jerkey06/vigil/actions/workflows/ci.yml)
-[![Licencia: Apache-2.0](https://img.shields.io/badge/licencia-Apache--2.0-blue.svg)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB.svg?logo=python&logoColor=white)](pyproject.toml)
 [![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL-18-4169E1.svg?logo=postgresql&logoColor=white)](compose.yaml)
-[![Estado: v0.1.0.dev0](https://img.shields.io/badge/estado-pre--release-orange.svg)](vigil_investigate/__init__.py)
+[![Status: v0.1.0.dev0](https://img.shields.io/badge/status-pre--release-orange.svg)](vigil_investigate/__init__.py)
 [![Ruff](https://img.shields.io/badge/lint-ruff-261230.svg)](https://github.com/astral-sh/ruff)
 
-[Guía de usuario](docs/guia-usuario.md) ·
-[Extender](docs/extension.md) ·
-[Diseño técnico](docs/diseno-tecnico.md) ·
-[PRD](docs/prd.md) ·
-[Contribuir](CONTRIBUTING.md) ·
-[Seguridad](SECURITY.md)
+[User guide](docs/guia-usuario.md) ·
+[Extensions](docs/extension.md) ·
+[Technical design](docs/diseno-tecnico.md) ·
+[Product requirements](docs/prd.md) ·
+[Contributing](CONTRIBUTING.md) ·
+[Security](SECURITY.md)
 
 </div>
 
 ---
 
-> **English summary.** VIGIL is an open-source security investigation agent. It investigates
-> alerts and correlates evidence from logs, packet captures and email using versioned playbooks. Every
-> original file and tool result goes into a tamper-evident, hash-chained *Evidence Ledger*. Every
-> claim in the report must cite that evidence. A human analyst closes or escalates the case, and
-> the final report is signed with Ed25519. The agent never takes response actions: it does not
-> block, delete or isolate anything. It sends no data out unless you configure it to. The docs
-> are in Spanish; the reports come in Spanish and English.
+VIGIL is an open-source security investigation agent. It investigates alerts and correlates
+evidence from logs, packet captures, and email using versioned playbooks. Every original file
+and tool result is recorded in a tamper-evident, hash-chained *Evidence Ledger*. Every claim
+in a report must cite that evidence. A human analyst closes or escalates each case, and the
+final report is signed with Ed25519. The agent never takes response actions: it does not
+block, delete, or isolate anything. It sends no data externally unless configured to do so.
+The report supports Spanish and English.
 
-## Índice
+## Contents
 
-- [Por qué VIGIL](#por-qué-vigil)
-- [Características](#características)
-- [Cómo funciona](#cómo-funciona)
-- [En acción](#en-acción)
-- [Inicio rápido](#inicio-rápido)
-- [Uso](#uso)
-- [Playbooks incluidos](#playbooks-incluidos)
-- [Fuentes de datos admitidas](#fuentes-de-datos-admitidas)
-- [Seguridad y privacidad](#seguridad-y-privacidad)
-- [Calidad y evaluación](#calidad-y-evaluación)
-- [Arquitectura](#arquitectura)
-- [Configuración](#configuración)
-- [Hoja de ruta](#hoja-de-ruta)
-- [Contribuir](#contribuir)
-- [Licencia y avisos](#licencia-y-avisos)
+- [Why VIGIL](#why-vigil)
+- [Features](#features)
+- [How it works](#how-it-works)
+- [In action](#in-action)
+- [Quick start](#quick-start)
+- [Usage](#usage)
+- [Included playbooks](#included-playbooks)
+- [Supported data sources](#supported-data-sources)
+- [Security and privacy](#security-and-privacy)
+- [Quality and evaluation](#quality-and-evaluation)
+- [Architecture](#architecture)
+- [Configuration](#configuration)
+- [Roadmap](#roadmap)
+- [Contributing](#contributing)
+- [License and notices](#license-and-notices)
 
-## Por qué VIGIL
+## Why VIGIL
 
-Los equipos de seguridad repiten los mismos pasos para muchas alertas:
+Security teams repeat the same steps for many alerts:
 
-- abrir los logs;
-- filtrar por host y ventana de tiempo;
-- buscar la reputación de una IP;
-- copiar evidencias a un informe.
+- open the logs;
+- filter by host and time window;
+- check an IP address's reputation;
+- copy evidence into a report.
 
-Los asistentes basados solo en un LLM aceleran eso, pero sus conclusiones son difíciles de
-auditar.
+LLM-only assistants can speed this up, but their conclusions are difficult to audit.
 
-VIGIL invierte el enfoque:
+VIGIL takes a different approach:
 
-- **El procedimiento es determinista.** Cada categoría de alerta ejecuta un playbook YAML con
-  versión, revisable en un PR.
-- **La evidencia manda.** Una afirmación sin evidencia válida en el ledger no llega al informe.
-- **Una carencia nunca es un «no pasó nada».** Si falta telemetría, el caso queda
-  `ESPERANDO_ANALISTA` y el informe dice qué falta.
-- **El humano decide.** El agente recomienda y el analista aprueba, corrige o escala. Cada
-  corrección queda registrada con su justificación.
+- **The procedure is deterministic.** Each alert category runs a versioned YAML playbook
+  that can be reviewed in a pull request.
+- **Evidence comes first.** A claim without valid evidence in the ledger cannot appear in the
+  report.
+- **Missing data never means nothing happened.** If telemetry is missing, the case moves to
+  `ESPERANDO_ANALISTA` and the report states what is missing.
+- **A human makes the decision.** The agent recommends; the analyst approves, corrects, or
+  escalates. Each correction is recorded with its rationale.
 
-## Características
+## Features
 
 | | |
 | --- | --- |
-| 🔎 **Investigación guiada** | Cinco playbooks (fuerza bruta, PowerShell sospechoso, hash de malware, conexión de red sospechosa y phishing), con condiciones de escalamiento explícitas |
-| 🧾 **Evidence Ledger** | Cadena de hashes SHA-256 de solo inserción, con originales direccionados por contenido. `vigil verify` detecta cualquier alteración |
-| ✍️ **Informes firmados** | 15 secciones en español o inglés, exportables a JSON, PDF y DOCX (con plantilla institucional). IOC desactivados (`hxxp`, `[.]`) y firma Ed25519 al aprobar |
-| 🧠 **LLM opcional y acotado** | OpenRouter o un modelo local (Ollama u otro servidor compatible con OpenAI). El modelo solo propone; la aplicación valida cada afirmación y cada herramienta |
-| 🕵️ **Privacidad por diseño** | Tres políticas de datos: `local`, `remote_pseudonymized` y `remote`. Con la seudonimizada, usuarios, equipos, IP y dominios internos se envían con seudónimos |
-| 🌐 **Inteligencia de amenazas** | AlienVault OTX y VirusTotal, con caché, cuotas y agregación prudente. Una sola fuente no basta para corroborar |
-| 🎯 **MITRE ATT&CK y Sigma** | Catálogo ATT&CK versionado y reglas de SigmaHQ evaluadas con un motor propio, con atribución al autor |
-| 📦 **Capturas aisladas** | TShark en un contenedor sin red, sin privilegios y de solo lectura, con límites de CPU y memoria |
-| 🏢 **Contexto del activo** | El inventario (CSV o YAML) aporta la criticidad, que eleva la severidad y el escalamiento |
-| 🔌 **CLI y API local** | CLI con Typer y Rich, y API FastAPI en loopback con token Bearer |
-| 💾 **Respaldo verificable** | Respaldo y restauración de la base y los originales, con manifiesto SHA-256 |
+| 🔎 **Guided investigations** | Five playbooks (brute force, suspicious PowerShell, malware hash, suspicious network connection, and phishing) with explicit escalation conditions |
+| 🧾 **Evidence Ledger** | Append-only SHA-256 hash chain with content-addressed originals. `vigil verify` detects tampering |
+| ✍️ **Signed reports** | 15 sections in Spanish or English, exportable to JSON, PDF, and DOCX (with an institutional template). IOC values are defanged (`hxxp`, `[.]`), and approved reports receive an Ed25519 signature |
+| 🧠 **Optional, bounded LLM** | OpenRouter or a local model (Ollama or another OpenAI-compatible server). The model proposes; the application validates every claim and tool call |
+| 🕵️ **Privacy by design** | Three data policies: `local`, `remote_pseudonymized`, and `remote`. Under pseudonymization, users, hosts, IPs, and internal domains are replaced before sending |
+| 🌐 **Threat intelligence** | AlienVault OTX and VirusTotal, with caching, quotas, and cautious aggregation. One source alone is not sufficient corroboration |
+| 🎯 **MITRE ATT&CK and Sigma** | Versioned ATT&CK catalog and SigmaHQ rules evaluated by a dedicated engine, with author attribution |
+| 📦 **Isolated packet capture analysis** | TShark runs in a read-only, unprivileged container without network access and with CPU and memory limits |
+| 🏢 **Asset context** | A CSV or YAML inventory supplies asset criticality, which can raise severity and escalation |
+| 🔌 **CLI and local API** | Typer and Rich CLI, plus a loopback-only FastAPI service protected by a Bearer token |
+| 💾 **Verifiable backup** | Database and original-file backup and restore, with a SHA-256 manifest |
 
-## Cómo funciona
+## How it works
 
 ```mermaid
 flowchart LR
-    A[Alerta JSON] --> P{Playbook<br/>según categoría}
-    L[Logs, PCAP, .eml] --> I[Ingesta y<br/>normalización OCSF]
-    I --> S[(Almacén de originales<br/>SHA-256)]
-    I --> E[(Eventos)]
-    P --> T[Herramientas locales<br/>logs.query · sigma · pcap<br/>email · intel]
+    A[JSON alert] --> P{Playbook<br/>by category}
+    L[Logs, PCAP, .eml] --> I[Ingest and<br/>OCSF normalization]
+    I --> S[(Original file store<br/>SHA-256)]
+    I --> E[(Events)]
+    P --> T[Approved local tools<br/>logs.query · sigma · pcap<br/>email · intel]
     E --> T
-    T --> LG[(Evidence Ledger<br/>cadena de hashes)]
-    LG --> EV[Evaluación<br/>clasificación · confianza<br/>severidad · escalamiento]
-    EV --> R{Revisión<br/>del analista}
-    R -->|aprobar / escalar| F[Informe final<br/>firmado Ed25519]
-    R -->|corregir| EV
-    R -->|más investigación| P
+    T --> LG[(Evidence Ledger<br/>hash chain)]
+    LG --> EV[Assessment<br/>classification · confidence<br/>severity · escalation]
+    EV --> R{Analyst<br/>review}
+    R -->|approve / escalate| F[Final report<br/>Ed25519 signed]
+    R -->|correct| EV
+    R -->|investigate further| P
 ```
 
-Cada caso sigue una máquina de estados explícita, y una transición no permitida se rechaza:
+Each case follows an explicit state machine; invalid transitions are rejected:
 
 ```mermaid
 stateDiagram-v2
@@ -129,325 +129,313 @@ stateDiagram-v2
     ESCALADA --> [*]
 ```
 
-## En acción
+## In action
 
-Capturas reales de un caso de fuerza bruta SSH con el escenario sintético
-[`evals/brute-force-malicious`](evals/brute-force-malicious/) y el activo `lab-ssh` marcado
-como crítico en el inventario.
+These captures show a real run of the bundled synthetic SSH brute-force scenario. The
+investigation starts as `inconclusive`; the analyst then records an explicit correction and
+escalates the case. The final report is generated in English and its signature and evidence
+ledger are verified.
 
-**1. Investigar.** El playbook consulta los logs, guarda cada resultado como evidencia y
-recomienda escalar: hubo un acceso exitoso después de los fallos y el activo es crítico. Sin
-confirmación de autorización, la clasificación queda `inconclusive`: la herramienta no supone.
+**1. Investigate.** VIGIL runs the playbook against the synthetic alert and log file.
 
-<img src="docs/img/cli-investigate.svg" alt="VIGIL en vigil investigate: caso INC-00001 analizado, tres consultas con su evidencia y dos motivos de escalamiento" width="100%">
+<img src="docs/img/cli-investigate.svg" alt="Real VIGIL CLI output investigating synthetic case INC-00001" width="100%">
 
-**2. Revisar.** El analista confirma que el acceso no estaba autorizado, corrige la clasificación
-y la severidad con su justificación, y escala el caso. La corrección queda en el ledger.
+**2. Review.** The analyst records the corrected classification and escalation rationale.
 
-<img src="docs/img/cli-review.svg" alt="VIGIL en vigil review: evaluación corregida a true_positive con severidad alta y caso escalado" width="100%">
+<img src="docs/img/cli-review.svg" alt="Real VIGIL CLI output showing analyst review and escalation" width="100%">
 
-**3. Verificar.** La cadena del ledger, los originales y la firma Ed25519 de la versión final
-se comprueban de nuevo.
+**3. Verify.** VIGIL confirms the ledger, artifacts, and signed final report are intact.
 
-<img src="docs/img/cli-verify.svg" alt="VIGIL en vigil verify: cadena del ledger, dos artefactos y firma de la versión final verificados" width="100%">
+<img src="docs/img/cli-verify.svg" alt="Real VIGIL CLI output verifying the signed case" width="100%">
 
-**4. Informe.** PDF con las 15 secciones: cada hallazgo cita su evidencia y su entrada del
-ledger, cada original aparece con su SHA-256 y los IOC salen desactivados (`auth[.]log`).
+**4. Report.** The PDF has 15 sections. Findings cite evidence and ledger entries, originals
+include their SHA-256 hashes, and IOC values are defanged (for example, `auth[.]log`).
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/img/informe-resumen.png" alt="Primera página del informe PDF: información del documento, resumen ejecutivo y clasificación"></td>
-    <td width="50%"><img src="docs/img/informe-evidencias.png" alt="Página del informe PDF con hallazgos, referencias de evidencia y originales con su SHA-256"></td>
+    <td width="50%"><img src="docs/img/informe-resumen.png" alt="First page of the PDF report"></td>
+    <td width="50%"><img src="docs/img/informe-evidencias.png" alt="Evidence and original-file details in the PDF report"></td>
   </tr>
 </table>
 
-## Inicio rápido
+## Quick start
 
-### Con pip y Docker
+### With pip and Docker
 
 ```bash
 pip install git+https://github.com/jerkey06/vigil.git
-vigil init      # configura y prepara PostgreSQL en Docker (contenedor vigil-db)
-vigil doctor    # comprueba que todo esté listo
-vigil demo      # investiga un caso sintético de fuerza bruta en segundos
+vigil init      # configure and start PostgreSQL in Docker (vigil-db container)
+vigil doctor    # check that everything is ready
+vigil demo      # investigate a synthetic brute-force case
 ```
 
-### Con Docker Compose
+### With Docker Compose
 
 ```bash
 git clone https://github.com/jerkey06/vigil.git vigil
 cd vigil
-cp .env.example .env                  # cambia las contraseñas
-docker compose up -d --wait db        # PostgreSQL 18 en 127.0.0.1
-docker compose run --rm --build app   # aplica migraciones y abre la CLI
+cp .env.example .env                  # change the passwords
+docker compose up -d --wait db        # PostgreSQL 18 on 127.0.0.1
+docker compose run --rm --build app   # apply migrations and open the CLI
 ```
 
-### Para desarrollo
+### For development
 
 ```bash
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -e . --group dev                        # pip 25.1 o superior
+pip install -e . --group dev                        # pip 25.1 or later
 pytest && ruff check . && lint-imports
 ```
 
-Los requisitos completos están en la [guía de usuario](docs/guia-usuario.md#1-instalación).
+See the [user guide](docs/guia-usuario.md) for all prerequisites.
 
-## Uso
+## Usage
 
-El ejecutable principal es `vigil`. Consulta la [guía de actualización](docs/guia-usuario.md#actualizar-una-instalación-anterior) para migrar desde una instalación anterior.
+The main executable is `vigil`. See the [user guide](docs/guia-usuario.md) to migrate from an
+earlier installation.
 
 ```bash
-# 1. Contexto: inventario de activos y catálogo ATT&CK oficial de MITRE
-vigil assets import inventario.csv
+# 1. Context: asset inventory and MITRE's official ATT&CK catalog
+vigil assets import inventory.csv
 vigil attack load enterprise-attack.json
 
-# 2. Investigar una alerta con sus logs
-vigil investigate alerta.json --log auth.log
+# 2. Investigate an alert and its logs
+vigil investigate alert.json --log auth.log
 vigil cases
 vigil timeline INC-00001
 
-# 3. Revisar: corregir, escalar o aprobar
+# 3. Review: correct, escalate, or approve
 vigil review INC-00001
-vigil review INC-00001 --clasificacion true_positive --motivo "Acceso no autorizado confirmado"
-vigil review INC-00001 --escalar --motivo "Cuenta comprometida"
+vigil review INC-00001 --clasificacion true_positive --motivo "Unauthorized access confirmed"
+vigil review INC-00001 --escalar --motivo "Compromised account"
 
-# 4. Informe firmado y verificación de integridad
-vigil keygen ~/.config/vigil/firma.pem
-vigil report INC-00001 --format pdf --language es --output informe.pdf
+# 4. Signed report and integrity verification
+vigil keygen ~/.config/vigil/signing.pem
+vigil report INC-00001 --format pdf --language en --output report.pdf
 vigil verify INC-00001
 ```
 
-Una alerta es un JSON pequeño (ejemplo sintético):
+An alert is a small JSON document (synthetic example):
 
 ```json
 {
   "alert_category": "authentication_failure",
-  "source": "sensor-sintetico",
-  "rule": "Ráfaga de fallos SSH con acceso posterior",
+  "source": "synthetic-sensor",
+  "rule": "SSH failures followed by a successful login",
   "source_ip": "203.0.113.31",
-  "target_account": "operador",
+  "target_account": "operator",
   "target_host": "lab-ssh",
   "window": { "start": "2026-10-02T12:00:00Z", "end": "2026-10-02T12:01:00Z" }
 }
 ```
 
 <details>
-<summary><b>Todos los comandos de la CLI</b></summary>
+<summary><b>All CLI commands</b></summary>
 
-| Comando | Qué hace |
+| Command | Description |
 | --- | --- |
-| `vigil` | Sesión interactiva sobre un caso (`/ayuda`) |
-| `vigil investigate` | Crea un caso y ejecuta el playbook de la alerta |
-| `vigil cases` | Lista los casos |
-| `vigil timeline` | Eventos del caso por hora UTC, con la hora original de cada fuente |
-| `vigil review` | Corrige la evaluación, aprueba, escala o pide más investigación |
-| `vigil corrections` | Correcciones de los analistas y patrones recurrentes |
-| `vigil report` | Exporta el informe (JSON, PDF o DOCX; `es` o `en`) |
-| `vigil verify` | Verifica la cadena del ledger, los originales y la firma |
-| `vigil keygen` | Crea la clave Ed25519 de firma |
-| `vigil analyze` | Analiza una captura o un correo |
-| `vigil reputation` | Reputación de un IOC en los proveedores activados |
-| `vigil playbooks` | Playbooks disponibles |
-| `vigil attack` | Catálogo MITRE ATT&CK versionado |
-| `vigil assets` | Inventario de activos |
-| `vigil llm` | Prueba un modelo fuera de cualquier caso |
-| `vigil api` | API local en `http://127.0.0.1:8765/api/v1` |
+| `vigil` | Interactive session for a case (`/help`) |
+| `vigil investigate` | Create a case and run its alert playbook |
+| `vigil cases` | List cases |
+| `vigil timeline` | Show case events in UTC, with each source's original time |
+| `vigil review` | Correct the assessment, approve, escalate, or request more investigation |
+| `vigil corrections` | Review analyst corrections and recurring patterns |
+| `vigil report` | Export a report (JSON, PDF, or DOCX; `es` or `en`) |
+| `vigil verify` | Verify the ledger chain, original files, and signature |
+| `vigil keygen` | Create an Ed25519 signing key |
+| `vigil analyze` | Analyze a packet capture or email |
+| `vigil reputation` | Look up an IOC with enabled providers |
+| `vigil playbooks` | List available playbooks |
+| `vigil attack` | Browse the versioned MITRE ATT&CK catalog |
+| `vigil assets` | Manage the asset inventory |
+| `vigil llm` | Test a model outside a case |
+| `vigil api` | Start the local API at `http://127.0.0.1:8765/api/v1` |
 
 </details>
 
 <details>
-<summary><b>Secciones del informe</b></summary>
+<summary><b>Report sections</b></summary>
 
-1. Información del documento
-2. Resumen ejecutivo
-3. Clasificación del incidente
-4. Detalles del incidente
-5. Activos afectados
-6. Indicadores de compromiso
-7. Mapeo MITRE ATT&CK
-8. Línea de tiempo
-9. Hallazgos de investigación
-10. Evidencias
-11. Evaluación de impacto
-12. Recomendaciones
-13. Notas de escalamiento
-14. Limitaciones de la investigación
-15. Conclusión
+1. Document information
+2. Executive summary
+3. Incident classification
+4. Incident details
+5. Affected assets
+6. Indicators of compromise
+7. MITRE ATT&CK mapping
+8. Timeline
+9. Investigation findings
+10. Evidence
+11. Impact assessment
+12. Recommendations
+13. Escalation notes
+14. Investigation limitations
+15. Conclusion
 
 </details>
 
-## Playbooks incluidos
+## Included playbooks
 
-| Categoría de alerta | Playbook | Escala cuando |
+| Alert category | Playbook | Escalates when |
 | --- | --- | --- |
-| `authentication_failure` | `brute-force` | Hay un acceso exitoso después de los fallos, o el activo es de criticidad alta o crítica |
-| `suspicious_powershell` | `suspicious-powershell` | Hay coincidencias Sigma de severidad alta, o el activo es de criticidad alta o crítica |
-| `malware_hash` | `malware-hash` | El hash se ejecutó, su reputación maliciosa está corroborada, o el activo es de criticidad alta o crítica |
-| `suspicious_network_connection` | `suspicious-network-connection` | La captura muestra beaconing, DNS anómalo o volumen de salida inusual |
-| `phishing` | `phishing` | El remitente no coincide o falla DMARC |
+| `authentication_failure` | `brute-force` | A successful login follows the failures, or the asset has high or critical severity |
+| `suspicious_powershell` | `suspicious-powershell` | High-severity Sigma rules match, or the asset has high or critical severity |
+| `malware_hash` | `malware-hash` | The hash was executed, its malicious reputation is corroborated, or the asset has high or critical severity |
+| `suspicious_network_connection` | `suspicious-network-connection` | The capture shows beaconing, unusual DNS, or unusually high outbound traffic |
+| `phishing` | `phishing` | The sender does not match or DMARC fails |
 
-Los playbooks son YAML declarativos. Solo pueden usar herramientas locales aprobadas (nunca
-acciones de respuesta) y [es fácil añadir uno](docs/extension.md#4-playbook).
+Playbooks are declarative YAML. They can use only approved local tools (never response
+actions). See [how to add a playbook](docs/extension.md#4-playbook).
 
-## Fuentes de datos admitidas
+## Supported data sources
 
-| Tipo | Formatos |
+| Type | Formats |
 | --- | --- |
-| Linux | `auth.log`, syslog (BSD e ISO 8601) y journal en JSON |
-| Windows | Security, Sysmon y PowerShell Operational (`.evtx` o XML exportado) |
-| Web | Common y Combined Log Format |
-| Aplicaciones | JSON y CSV estructurados |
-| SIEM | Alertas de Wazuh exportadas en JSON |
-| Red | PCAP y PCAPNG (hasta 500 MB) |
-| Correo | `.eml`: cabeceras, autenticación, enlaces y adjuntos, sin abrirlos nunca |
+| Linux | `auth.log`, syslog (BSD and ISO 8601), and JSON journal |
+| Windows | Security, Sysmon, and PowerShell Operational (`.evtx` or exported XML) |
+| Web | Common and Combined Log Format |
+| Applications | Structured JSON and CSV |
+| SIEM | Wazuh alerts exported as JSON |
+| Network | PCAP and PCAPNG (up to 500 MB) |
+| Email | `.eml`: headers, authentication, links, and attachments; attachments are never opened |
 
-Todo se normaliza a eventos al estilo OCSF. Cada evento conserva un puntero a su línea o
-registro original y la zona horaria con la que se interpretó.
+Data is normalized to OCSF-style events. Each event retains a pointer to its original line or
+record and the time zone used to interpret it.
 
-## Seguridad y privacidad
+## Security and privacy
 
-VIGIL procesa datos hostiles por definición, así que está diseñado para que ni los datos ni
-el modelo puedan tomar el control:
+VIGIL processes hostile data by design. It is built so that neither the data nor the model can
+take control:
 
-- **Sin acciones destructivas.** Las herramientas son de lectura y análisis. No existe ninguna
-  herramienta que bloquee, borre o aísle.
-- **Inyección de instrucciones.** El contenido de logs, correos y alertas es solo dato. Los
-  escenarios adversariales de inyección forman parte de la evaluación.
-- **Ledger inalterable.** El rol de la aplicación solo puede insertar y leer en el ledger, así
-  que ni la propia aplicación puede reescribir la historia de un caso.
-- **Salidas controladas:**
-  - las IP privadas y los dominios internos nunca se consultan fuera;
-  - una URL con parámetros necesita aprobación del analista;
-  - nunca se envían archivos a proveedores externos.
-- **Secretos fuera del código y de la base.** Las claves viven en variables de entorno y se
-  redactan en los logs. gitleaks revisa cada PR.
-- **API solo en loopback,** con token de 32 caracteres o más, sin CORS y con validación de `Host`.
+- **No destructive actions.** Tools are for reading and analysis. There is no tool to block,
+  delete, or isolate.
+- **Instruction injection.** Log, email, and alert content is treated as data. Adversarial
+  injection scenarios are part of evaluation.
+- **Tamper-evident ledger.** The application role can only insert and read ledger entries, so
+  the application itself cannot rewrite a case's history.
+- **Controlled outbound access:**
+  - private IP addresses and internal domains are never queried externally;
+  - URLs with parameters require analyst approval;
+  - files are never sent to external providers.
+- **Secrets stay out of code and the database.** Keys live in environment variables or the
+  system keychain and are redacted from logs. Gitleaks scans every pull request.
+- **Loopback-only API,** protected by a token of at least 32 characters, with no CORS and
+  `Host` validation.
 
-¿Encontraste una vulnerabilidad? Repórtala de forma privada, como explica [SECURITY.md](SECURITY.md).
+Found a vulnerability? Report it privately as described in [SECURITY.md](SECURITY.md).
 
-## Calidad y evaluación
+## Quality and evaluation
 
-- **Pruebas:** más de 650 con pytest contra PostgreSQL real.
-- **Contratos de arquitectura:** import-linter impide que la CLI o la API se salten la capa de
-  aplicación y que las herramientas importen el LLM.
-- **Licencias:** la CI rechaza cualquier dependencia de ejecución GPL o AGPL. La revisión
-  completa está en [docs/licencias-terceros.md](docs/licencias-terceros.md).
-- **Escenarios sintéticos:** 25 en [`evals/`](evals/): un trío malicioso, benigno e inconcluso por
-  playbook, una inyección en logs, una prueba de humo y ocho adversariales:
-  - logs incompletos;
-  - eventos contradictorios;
-  - IOC falso;
-  - archivos malformados;
-  - fuentes caídas;
-  - inyección en la alerta;
-  - marcas de tiempo inconsistentes;
-  - sin resultados.
+- **Tests:** more than 650 tests with pytest against real PostgreSQL.
+- **Architecture contracts:** import-linter prevents the CLI and API from bypassing the
+  application layer and prevents tools from importing the LLM.
+- **Licensing:** CI rejects GPL or AGPL runtime dependencies. See the full
+  [third-party license review](docs/licencias-terceros.md).
+- **Synthetic scenarios:** 25 under [`evals/`](evals/): malicious, benign, and inconclusive
+  cases for each playbook, a log-injection case, a smoke test, and eight adversarial cases:
+  incomplete logs, contradictory events, false IOC, malformed files, unavailable sources,
+  alert injection, inconsistent timestamps, and no results. CI runs them three times and the
+  harness approves and signs each investigated case.
+- **Measured performance** ([details](docs/rendimiento-h5-11.md)):
+  - analyzes a 500 MB PCAP;
+  - handles one million events in a case (about 6,800 events/s);
+  - runs three investigations concurrently.
 
-  La CI los ejecuta tres veces, y el arnés aprueba y firma cada caso analizado.
-- **Rendimiento** medido ([detalle](docs/rendimiento-h5-11.md)):
-  - PCAP de 500 MB analizado;
-  - un millón de eventos en un caso (~6 800 eventos/s);
-  - tres investigaciones simultáneas.
+## Architecture
 
-## Arquitectura
-
-Monolito modular en Python 3.12 con capas estrictas:
+Modular monolith in Python 3.12 with strict layers:
 
 ```text
 vigil_investigate/
-├── cli/        Typer + Rich         ┐ solo pueden importar app y domain
-├── api/        FastAPI local         ┘
-├── app/        casos de uso (investigar, revisar, informar, verificar…)
-├── core/       motor: estados, playbooks, ingesta, evaluación, límites, LLM
-├── domain/     modelos Pydantic sin dependencias internas
-├── playbooks/  YAML versionados + esquema y condiciones
-├── tools/      logs, sigma, mitre, intel, email, pcap (no conocen al LLM)
-├── evidence/   ledger, almacén de originales, firma Ed25519
+├── cli/        Typer + Rich         ┐ may import only app and domain
+├── api/        local FastAPI         ┘
+├── app/        use cases (investigate, review, report, verify…)
+├── core/       engine: states, playbooks, ingestion, assessment, limits, LLM
+├── domain/     Pydantic models with no internal dependencies
+├── playbooks/  versioned YAML + schema and conditions
+├── tools/      logs, sigma, mitre, intel, email, pcap (no LLM dependency)
+├── evidence/   ledger, original-file store, Ed25519 signing
 ├── reporting/  JSON, PDF (ReportLab), DOCX (docxtpl)
-├── llm/        OpenRouter y modelos locales, con grabación y reproducción
-├── storage/    SQLAlchemy Core + migraciones Alembic
-└── pcap/       worker de TShark aislado
+├── llm/        OpenRouter and local models, with recording and replay
+├── storage/    SQLAlchemy Core + Alembic migrations
+└── pcap/       isolated TShark worker
 ```
 
-**Stack:**
-- Pydantic v2;
-- SQLAlchemy Core sobre PostgreSQL 18 (psycopg 3), con migraciones Alembic;
-- Typer y Rich para la CLI, FastAPI y Uvicorn para la API;
-- ReportLab y docxtpl para los informes, cryptography para la firma.
+**Stack:** Pydantic v2; SQLAlchemy Core on PostgreSQL 18 (psycopg 3) with Alembic; Typer
+and Rich for the CLI; FastAPI and Uvicorn for the API; ReportLab and docxtpl for reports;
+cryptography for signing.
 
-El razonamiento detrás de cada decisión está en el [diseño técnico](docs/diseno-tecnico.md).
+The rationale for these decisions is in the [technical design](docs/diseno-tecnico.md).
 
-## Configuración
+## Configuration
 
-Todo se configura con variables de entorno; [`.env.example`](.env.example) es el punto de
-partida.
+Everything is configured with environment variables; [`.env.example`](.env.example) is a
+starting point.
 
-| Variable | Para qué |
+| Variable | Purpose |
 | --- | --- |
-| `VIGIL_DATABASE_URL` | Conexión a PostgreSQL |
-| `VIGIL_ARTIFACT_DIR` | Almacén de originales |
-| `VIGIL_DATA_POLICY` | `local`, `remote_pseudonymized` o `remote` |
-| `VIGIL_LLM_PROVIDER`, `VIGIL_LLM_MODEL` | `openrouter` o `local`, y el modelo |
-| `VIGIL_INTEL_PROVIDERS` | `otx`, `virustotal` o ambos (vacío: ninguno) |
-| `VIGIL_SIGNING_KEY` | Clave Ed25519 que firma los casos aprobados |
-| `VIGIL_API_TOKEN` | Token de la API local |
+| `VIGIL_DATABASE_URL` | PostgreSQL connection |
+| `VIGIL_ARTIFACT_DIR` | Original-file store |
+| `VIGIL_DATA_POLICY` | `local`, `remote_pseudonymized`, or `remote` |
+| `VIGIL_LLM_PROVIDER`, `VIGIL_LLM_MODEL` | `openrouter` or `local`, and the model |
+| `VIGIL_INTEL_PROVIDERS` | `otx`, `virustotal`, or both (empty: neither) |
+| `VIGIL_SIGNING_KEY` | Ed25519 key for signing approved cases |
+| `VIGIL_API_TOKEN` | Local API token |
 
-`vigil init` pregunta lo necesario, comprueba las claves y el modelo, y guarda los ajustes en
-un `config.toml` de usuario y los secretos en el llavero del sistema (`vigil secret set` los
-cambia uno a uno). Después, `vigil config set` o `/config` en la sesión cambian cualquier
-ajuste, y `vigil doctor` comprueba que todo esté listo y propone el arreglo de cada fallo. La
-lista completa y el formato del archivo están en la
-[guía de usuario](docs/guia-usuario.md#2-configuración).
+`vigil init` prompts for required settings, checks keys and the model, and saves preferences
+in a user `config.toml` and secrets in the system keychain (`vigil secret set` updates them
+individually). Use `vigil config set` or `/config` in a session to change settings. `vigil
+doctor` checks readiness and suggests fixes. The [user guide](docs/guia-usuario.md) documents
+all options and the config file format.
 
-## Hoja de ruta
+## Roadmap
 
-El desarrollo sigue los hitos H0–H5 del [plan de desarrollo](docs/plan-desarrollo.md). Los hitos
-del MVP están completos:
+Development follows milestones H0–H5 in the [development plan](docs/plan-desarrollo.md). The
+MVP milestones are complete:
 
-- [x] **H0, decisiones previas:** licencia, proveedores, datos y retención.
-- [x] **H1, base:** ledger, almacén de originales, máquina de estados y proveedores de LLM.
-- [x] **H2, primer caso completo:** fuerza bruta de extremo a extremo.
-- [x] **H3, enriquecimiento:** PowerShell y malware por hash, con Sigma, ATT&CK e inteligencia.
-- [x] **H4, red y correo:** conexión sospechosa y phishing.
-- [x] **H5, reporte final:** revisión humana, firma, inventario de activos, API local, pruebas
-  adversariales, rendimiento y documentación.
+- [x] **H0, groundwork:** licensing, providers, data, and retention decisions.
+- [x] **H1, foundation:** ledger, original-file store, state machine, and LLM providers.
+- [x] **H2, first complete case:** end-to-end brute-force investigation.
+- [x] **H3, enrichment:** PowerShell and malware hash, with Sigma, ATT&CK, and threat intel.
+- [x] **H4, network and email:** suspicious connections and phishing.
+- [x] **H5, final report:** human review, signing, asset inventory, local API, adversarial
+  evaluation, performance, and documentation.
 
-Siguiente hito, en el [plan de experiencia de uso](docs/plan-experiencia.md):
+The next milestone is H6 in the [user experience plan](docs/plan-experiencia.md):
 
-- [ ] **H6, experiencia de uso:** salir de la fase de pre-lanzamiento.
-  - Instalación con un comando (`uvx --from vigil-investigate vigil`) y asistente `vigil init` para
-    claves de API, idioma, apariencia y modelo.
-  - Sesión conversacional en lenguaje natural, con las mismas reglas de evidencia, permisos y
-    política de datos.
-  - Terminal con temas, autocompletado, render de herramientas y barra de estado.
+- [ ] **H6, user experience:** move beyond the pre-release phase.
+  - One-command installation (`uvx --from vigil-investigate vigil`) and `vigil init` setup for
+    API keys, language, appearance, and model.
+  - Natural-language conversational sessions with the same evidence, permission, and data
+    policy rules.
+  - Terminal themes, autocomplete, tool rendering, and a status bar.
 
-Pendiente:
+Other planned work:
 
-- [ ] Interfaz web y sesión conversacional en la API.
-- [ ] Autenticación de analistas y trabajo multiusuario.
-- [ ] Más conectores de SIEM e inteligencia.
-- [ ] Mostrar el autor de cada regla Sigma junto a su coincidencia en el informe exportado.
+- [ ] Web interface and conversational API session.
+- [ ] Analyst authentication and multi-user workflows.
+- [ ] More SIEM and threat-intelligence connectors.
+- [ ] Show each Sigma rule's author beside its match in exported reports.
 
-## Contribuir
+## Contributing
 
-¡Las contribuciones son bienvenidas!
+Contributions are welcome!
 
-1. Lee [CONTRIBUTING.md](CONTRIBUTING.md) y la [guía de extensión](docs/extension.md).
-2. Abre una issue o toma una existente.
-3. Usa una rama y un PR por tarea; la CI debe quedar en verde.
+1. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [extension guide](docs/extension.md).
+2. Open an issue or pick up an existing one.
+3. Use one branch and pull request per task; CI must pass.
 
-**Regla de oro:** solo datos sintéticos o públicos en el repositorio. Nunca subas logs, capturas
-ni correos reales de una organización.
+**Golden rule:** only synthetic or public data belongs in this repository. Never upload real
+organizational logs, packet captures, or email.
 
-## Licencia y avisos
+## License and notices
 
-Publicado bajo la licencia [Apache-2.0](LICENSE). Consulta [NOTICE](NOTICE) para los avisos de
-terceros:
+Released under the [Apache-2.0](LICENSE) license. See [NOTICE](NOTICE) for third-party
+notices:
 
-- **Reglas de SigmaHQ:** licencia Detection Rule License 1.1.
-- **MITRE ATT&CK®:** © The MITRE Corporation, reproducido con su permiso.
-- **TShark:** GPL-2.0-or-later; solo se usa como proceso externo en la imagen opcional del
-  sandbox.
+- **SigmaHQ rules:** Detection Rule License 1.1.
+- **MITRE ATT&CK®:** © The MITRE Corporation, reproduced with permission.
+- **TShark:** GPL-2.0-or-later; used only as an external process in the optional sandbox image.
 
-VIGIL es una herramienta de apoyo a la investigación. No sustituye el criterio de un
-analista ni constituye asesoría legal o de cumplimiento.
+VIGIL supports investigations. It does not replace an analyst's judgment and is not legal or
+compliance advice.
