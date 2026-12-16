@@ -415,5 +415,7 @@
  "Cambiar la política de datos de {case_id}: de {current} a {policy}": "Change the data policy of {case_id}: from {current} to {policy}",
  ". Los datos del caso y esta conversación podrán salir a un modelo remoto": ". The case data and this conversation may go to a remote model",
  "Generar el informe de {case_id} ({format}, {language}) en {folder}": "Generate the report for {case_id} ({format}, {language}) in {folder}",
- "  ¿Lo autorizas? (s/N) ": "  Do you allow it? (y/N) "
+ "  ¿Lo autorizas? (s/N) ": "  Do you allow it? (y/N) ",
+ "Demasiadas herramientas en un solo mensaje (máximo {n})": "Too many tools in a single message (maximum {n})",
+ "El usuario no ha pedido cambiar la política de datos en este mensaje": "The user did not ask to change the data policy in this message"
 }

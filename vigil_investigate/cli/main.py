@@ -7,6 +7,7 @@ archivo como "[red]…" no debe cambiar la salida.
 import getpass
 import json as jsonlib
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -86,6 +87,8 @@ app.add_typer(config_app, name="config")
 console = Console()
 
 ERRORS = (LookupError, RuntimeError, ValueError, OSError)
+# Controles (salvo salto de línea y tabulador) y marcas de dirección del texto.
+_UNSAFE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 
 HELP = N_("""Escribe en lenguaje natural (p. ej. "investiga alerta.json con auth.log") o usa un comando:
   /nuevo            crea un caso y lo deja abierto
@@ -228,8 +231,7 @@ class Session:
                 console.print(
                     tr("Caso activo: {case_id}", case_id=self.case_id), style="dim", markup=False
                 )
-        # Text y no markup: la respuesta la escribe el modelo.
-        console.print(Text(reply.text or tr("(sin texto)")), highlight=False)
+        console.print(_plain(reply.text or tr("(sin texto)")), highlight=False)
         if reply.unknown_citations:
             console.print(
                 tr(
@@ -411,9 +413,14 @@ def session() -> None:
         ws.close()
 
 
+def _plain(text: str) -> Text:
+    """Texto del modelo o de un archivo: sin markup, secuencias de terminal ni giros bidi."""
+    return Text(_UNSAFE.sub("", text))
+
+
 def _confirm(question: str) -> bool:
     """Permiso para una acción del agente. Enter, Ctrl-C o el fin de la entrada son un no."""
-    console.print(Text(f"? {question}", style="yellow"))
+    console.print(_plain(f"? {question}"), style="yellow")
     try:
         answer = console.input(tr("  ¿Lo autorizas? (s/N) "), markup=False)
     except (EOFError, KeyboardInterrupt):
@@ -423,9 +430,9 @@ def _confirm(question: str) -> bool:
 
 
 def _show_agent_tool(name: str, error: str | None) -> None:
-    # Text: el nombre lo propone el modelo y el error puede incluir datos de un archivo.
+    # El nombre lo propone el modelo y el error puede incluir datos de un archivo.
     status = tr("error: {error}", error=error) if error else "ok"
-    console.print(Text(f"● {name} → {status}", style="red" if error else "green"))
+    console.print(_plain(f"● {name} → {status}"), style="red" if error else "green")
 
 
 def _show_tool(name: str, r) -> None:
