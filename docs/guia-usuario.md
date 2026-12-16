@@ -407,6 +407,10 @@ herramienta que usa y guarda los informes en la carpeta actual, sin sobrescribir
   cambiar la política de datos pide tu permiso antes, con los archivos y el caso a la vista; Enter
   es un no. Con `/config agent.permissions auto` deja de preguntar, salvo para cambiar la política
   de datos, que pregunta siempre.
+- **Archivos hostiles:** el contenido de originales y evidencias llega al modelo como datos, sin
+  caracteres invisibles ni marcadores de chat. Aun así, un archivo puede engañar al modelo: revisa
+  lo que responde contra las evidencias. Un archivo no puede abrir otros archivos, cambiar la
+  política de datos (solo se te pregunta si tu mensaje habla de ella) ni aprobar un informe.
 - **Lo que no hace:** aprobar, cerrar, escalar o firmar un caso ni autorizar consultas externas.
   Eso se hace con `vigil review` y `/aprobar`.
 - **Política de datos:** la del caso activo decide si el modelo puede recibir la conversación. Sin

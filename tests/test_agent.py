@@ -176,12 +176,12 @@ def test_investigates_explains_and_reports_in_natural_language(ws, conn, tmp_pat
     found = {}
 
     def read_first(messages):
-        result = _last(messages)["result"]
+        result = _last(messages)["untrusted_data"]["result"]
         found["ev"] = result["assessment"]["evidence_ids"][0]
         return [("read_evidence", {"evidence_id": found["ev"]})]
 
     def explain(messages):
-        assert _last(messages)["result"]["id"] == found["ev"]
+        assert _last(messages)["untrusted_data"]["result"]["id"] == found["ev"]
         return f"Hubo una ráfaga de fallos [{found['ev']}]."
 
     script = Script(
@@ -191,7 +191,7 @@ def test_investigates_explains_and_reports_in_natural_language(ws, conn, tmp_pat
         read_first,
         explain,
         [("generate_report", {}), ("verify_case", {})],
-        lambda m: f"Informe en {json.loads(m[-2].content)['result']['file']}",
+        lambda m: f"Informe en {json.loads(m[-2].content)['untrusted_data']['result']['file']}",
     )
     agent = Agent(ws, "ana", script)
     tools = []
@@ -204,7 +204,7 @@ def test_investigates_explains_and_reports_in_natural_language(ws, conn, tmp_pat
 
     agent.ask("genera el PDF", lambda n, e: tools.append((n, e)))
     assert (tmp_path / f"{case_id}-es.pdf").read_bytes().startswith(b"%PDF")
-    assert _last(script.seen[-1])["result"]["intact"] is True
+    assert _last(script.seen[-1])["untrusted_data"]["result"]["intact"] is True
     assert tools == [
         (name, None)
         for name in (
@@ -310,7 +310,7 @@ def test_a_failed_investigation_leaves_no_case(ws, conn, tmp_path):
     agent = Agent(ws, "ana", script)
     agent.ask(f"investiga {bad}")
     assert agent.case_id is None and len(cases.list_cases(conn)) == before
-    assert "JSON válido" in _last(script.seen[-1])["error"]
+    assert "JSON válido" in _last(script.seen[-1])["untrusted_data"]["error"]
 
 
 def test_session_talks_and_shares_the_case_with_the_commands(ws, conn, monkeypatch):
@@ -422,7 +422,7 @@ def test_changing_the_policy_asks_even_in_auto(ws, conn):
     assert cases.case_status(conn, agent.case_id).case.data_policy is DataPolicy.LOCAL
 
     human = Human(True)
-    agent.ask("hazlo", confirm=human)
+    agent.ask("cambia la política a remoto", confirm=human)
     assert "de local a remote" in human.asked[0] and "modelo remoto" in human.asked[0]
     assert cases.case_status(conn, agent.case_id).case.data_policy is DataPolicy.REMOTE
     changed = [
