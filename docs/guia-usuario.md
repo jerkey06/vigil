@@ -416,7 +416,14 @@ herramienta que usa y guarda los informes en la carpeta actual, sin sobrescribir
 - **Política de datos:** la del caso activo decide si el modelo puede recibir la conversación. Sin
   caso abierto, y en los casos que abre el agente, rige `general.data_policy`. Con `local`, un
   proveedor remoto como OpenRouter queda bloqueado.
-- **Cambio de caso:** la conversación sobre un caso no pasa a otro.
+- **Destino:** antes de cada respuesta, una línea dice qué modelo recibe el mensaje y si sale de la
+  máquina: `→ llama3.1:8b · en esta máquina (127.0.0.1)` o
+  `→ openai/gpt-4o-mini · sale a openrouter.ai, con seudónimos`. Con seudónimos se ocultan los
+  usuarios y equipos conocidos del caso, los correos y las IP y dominios internos; un nombre que
+  solo escribas tú en el chat sale tal cual.
+- **Historial:** la conversación sobre un caso no pasa a otro. Si abres la política con `/politica`
+  o `/config`, lo hablado hasta entonces tampoco se envía; si se lo pides al agente y lo confirmas,
+  sí.
 
 También hay comandos, como `/nuevo`, `/abrir <caso>`, `/politica local|seudonimizado|remoto` y
 `/config`; `/ayuda` los lista.

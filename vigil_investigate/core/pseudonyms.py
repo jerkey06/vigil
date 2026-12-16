@@ -71,7 +71,9 @@ class Pseudonymizer:
         forms = sorted(self._kind, key=len, reverse=True)  # el más largo primero
         self._known = (
             re.compile(
-                r"(?<![\w@-])(?:" + "|".join(re.escape(f) for f in forms) + r")(?![\w@-])",
+                # En un texto JSON, "\nana" lleva una "n" pegada al nombre: es del escape.
+                r"(?:(?<![\w@-])|(?<=\\[nrtbf])|(?<=\\u[0-9a-f]{4}))"
+                r"(?:" + "|".join(re.escape(f) for f in forms) + r")(?![\w@-])",
                 re.IGNORECASE,
             )
             if forms

@@ -417,5 +417,8 @@
  "Generar el informe de {case_id} ({format}, {language}) en {folder}": "Generate the report for {case_id} ({format}, {language}) in {folder}",
  "  ¿Lo autorizas? (s/N) ": "  Do you allow it? (y/N) ",
  "Demasiadas herramientas en un solo mensaje (máximo {n})": "Too many tools in a single message (maximum {n})",
- "El usuario no ha pedido cambiar la política de datos en este mensaje": "The user did not ask to change the data policy in this message"
+ "El usuario no ha pedido cambiar la política de datos en este mensaje": "The user did not ask to change the data policy in this message",
+ "en esta máquina ({host})": "on this machine ({host})",
+ "sale a {host}, con seudónimos": "leaves for {host}, pseudonymized",
+ "sale a {host}, sin seudónimos": "leaves for {host}, not pseudonymized"
 }

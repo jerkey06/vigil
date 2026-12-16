@@ -9,6 +9,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable, Sequence
 from decimal import Decimal, InvalidOperation
+from ipaddress import ip_address
 from typing import Any
 
 from pydantic import BaseModel
@@ -31,12 +32,27 @@ URL = "https://openrouter.ai/api/v1/chat/completions"
 Post = Callable[[str, dict[str, str], bytes, float], tuple[int, bytes]]
 
 
+# Sin proxy: con http_proxy definido, urllib mandaría fuera también lo dirigido a loopback.
+_DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def is_loopback(url: str) -> bool:
+    host = urllib.parse.urlsplit(url).hostname or ""
+    if host == "localhost":
+        return True
+    try:
+        return ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 def _urllib_post(
     url: str, headers: dict[str, str], body: bytes, timeout: float
 ) -> tuple[int, bytes]:
     request = urllib.request.Request(url, data=body, headers=headers, method="POST")
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        send = _DIRECT.open if is_loopback(url) else urllib.request.urlopen
+        with send(request, timeout=timeout) as response:
             return response.status, response.read()
     except urllib.error.HTTPError as e:
         return e.code, e.read()
@@ -105,6 +121,11 @@ class OpenRouterProvider:
 
     def __repr__(self) -> str:  # sin la clave
         return f"{type(self).__name__}(model={self.model!r})"
+
+    @property
+    def host(self) -> str | None:
+        """A quién se conecta de verdad, para decirle al usuario a dónde van los datos."""
+        return urllib.parse.urlsplit(self._url).hostname
 
     def _headers(self) -> dict[str, str]:
         return {

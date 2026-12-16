@@ -4,23 +4,12 @@ Sirve para Ollama (por defecto, http://127.0.0.1:11434), llama.cpp, vLLM o LM St
 cuenta como local, y por tanto admitido con la política "solo local", si escucha en loopback.
 """
 
-from ipaddress import ip_address
 from typing import Any
 from urllib.parse import urlsplit
 
-from vigil_investigate.llm.openrouter import OpenRouterProvider, Post, _urllib_post
+from vigil_investigate.llm.openrouter import OpenRouterProvider, Post, _urllib_post, is_loopback
 
 DEFAULT_URL = "http://127.0.0.1:11434/v1/chat/completions"
-
-
-def is_loopback(url: str) -> bool:
-    host = urlsplit(url).hostname or ""
-    if host == "localhost":
-        return True
-    try:
-        return ip_address(host).is_loopback
-    except ValueError:
-        return False
 
 
 class LocalProvider(OpenRouterProvider):
