@@ -26,6 +26,7 @@ KEYS = {
     "llm.provider": "VIGIL_LLM_PROVIDER",
     "llm.model": "VIGIL_LLM_MODEL",
     "llm.local_url": "VIGIL_LOCAL_LLM_URL",
+    "agent.permissions": "VIGIL_AGENT_PERMISSIONS",
     "intel.providers": "VIGIL_INTEL_PROVIDERS",
     "limits.max_tool_calls": "VIGIL_MAX_TOOL_CALLS",
     "limits.max_tokens": "VIGIL_MAX_TOKENS",
@@ -43,6 +44,7 @@ CHOICES = {
     "general.language": ("es", "en"),
     "general.data_policy": tuple(p.value for p in DataPolicy),
     "llm.provider": ("openrouter", "local"),
+    "agent.permissions": ("ask", "auto"),
     "intel.providers": ("otx", "virustotal"),
     "ui.theme": ("auto", "dark", "light", "plain"),
 }

@@ -139,6 +139,7 @@ y lo guarda. Por debajo, todo se configura con variables de entorno o, salvo los
 | `VIGIL_ARTIFACT_DIR` | Almacén de originales, direccionado por SHA-256 |
 | `VIGIL_ANALYST` | Nombre del analista en las acciones humanas (por omisión, el usuario del sistema) |
 | `VIGIL_DATA_POLICY` | Política de datos de los casos nuevos: `local` (por omisión), `remote_pseudonymized` o `remote` |
+| `VIGIL_AGENT_PERMISSIONS` | Permisos del agente: `ask` (por omisión) pregunta antes de cada cambio; `auto`, solo al cambiar la política de datos |
 | `VIGIL_LLM_PROVIDER`, `VIGIL_LLM_MODEL` | Modelo: `openrouter` (por omisión, con `OPENROUTER_API_KEY`) o `local` |
 | `VIGIL_LOCAL_LLM_URL`, `VIGIL_LOCAL_LLM_API_KEY` | Servidor compatible con OpenAI para `local` (Ollama en loopback por omisión) |
 | `VIGIL_INTEL_PROVIDERS` | Proveedores de inteligencia activados: `otx`, `virustotal` o ambos. Vacío: ninguno |
@@ -254,6 +255,9 @@ internal_domains = ["acme.local", "corp.acme.com"]
 provider = "openrouter"
 model = "openai/gpt-4o-mini"
 # local_url = "http://127.0.0.1:11434/v1/chat/completions"
+
+[agent]
+permissions = "ask"
 
 [intel]
 providers = ["otx"]
@@ -399,8 +403,12 @@ herramienta que usa y guarda los informes en la carpeta actual, sin sobrescribir
 - **Archivos:** solo abre rutas que hayas escrito tú, tal como las escribiste.
 - **Evidencias:** si la respuesta cita una evidencia que no existe en el caso, se le pide que la
   corrija; si insiste, la sesión lo avisa.
-- **Lo que no hace:** aprobar, cerrar, escalar o firmar un caso, cambiar su política de datos ni
-  autorizar consultas externas. Eso se hace con `vigil review`, `/politica` y `/aprobar`.
+- **Permisos:** consultar es libre. Crear un caso, adjuntar, investigar, generar un informe o
+  cambiar la política de datos pide tu permiso antes, con los archivos y el caso a la vista; Enter
+  es un no. Con `/config agent.permissions auto` deja de preguntar, salvo para cambiar la política
+  de datos, que pregunta siempre.
+- **Lo que no hace:** aprobar, cerrar, escalar o firmar un caso ni autorizar consultas externas.
+  Eso se hace con `vigil review` y `/aprobar`.
 - **Política de datos:** la del caso activo decide si el modelo puede recibir la conversación. Sin
   caso abierto, y en los casos que abre el agente, rige `general.data_policy`. Con `local`, un
   proveedor remoto como OpenRouter queda bloqueado.
