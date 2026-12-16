@@ -25,6 +25,7 @@ from vigil_investigate.domain.findings import Claim, FindingResult
 from vigil_investigate.domain.models import Artifact, DataPolicy, Investigation, ToolStatus
 from vigil_investigate.domain.models import InvestigationState as S
 from vigil_investigate.evidence import ledger
+from vigil_investigate.evidence.citations import read_citations
 from vigil_investigate.evidence.store import ArtifactStore
 from vigil_investigate.i18n import tr
 from vigil_investigate.llm.base import LLMProvider, Message
@@ -52,6 +53,13 @@ class CaseStatus(BaseModel):
     reason: str | None  # motivo del último cambio de estado
     artifacts: list[Artifact]
     tool_runs: list[ToolRunView]
+
+
+class EvidenceView(BaseModel):
+    id: str
+    kind: str
+    tool_name: str
+    content: dict[str, Any]
 
 
 def default_policy() -> DataPolicy:
@@ -161,6 +169,45 @@ def run_tool(
     _writable(conn, case_id)
     runner = ToolRunner(default_registry(), store, intel_providers=intel_providers)
     return runner.run(conn, case_id, tool_name, arguments)
+
+
+def attach(
+    conn: Connection, store: ArtifactStore, case_id: str, path: Path
+) -> tuple[Artifact, dict[str, ToolResult]]:
+    """Añade un original y lo describe; si es un correo, analiza también cabeceras y MIME."""
+    item = add_artifact(conn, store, case_id, path)
+    args = {"artifact_id": item.id}
+    described = run_tool(conn, store, case_id, "artifact.describe", args)
+    results = {"artifact.describe": described}
+    if (
+        Path(item.name).suffix.casefold() == ".eml"
+        or described.summary.get("detected_type") == "email"
+    ):
+        results["email.analyze"] = run_tool(conn, store, case_id, "email.analyze", args)
+    return item, results
+
+
+def read_evidence(conn: Connection, case_id: str, evidence_id: str) -> EvidenceView:
+    """Una evidencia del caso, solo si su contenido coincide con su hash."""
+    cited, invalid = read_citations(conn, case_id, [evidence_id])
+    if evidence_id in invalid:
+        raise ValueError(
+            tr("La evidencia {evidence_id} no coincide con su hash", evidence_id=evidence_id)
+        )
+    if evidence_id not in cited:
+        raise LookupError(
+            tr(
+                "No existe la evidencia {evidence_id} en el caso {case_id}",
+                evidence_id=evidence_id,
+                case_id=case_id,
+            )
+        )
+    kind, tool_name = conn.execute(
+        sa.select(evidence.c.kind, tool_run.c.tool_name)
+        .join(tool_run, tool_run.c.id == evidence.c.tool_run_id)
+        .where(evidence.c.id == evidence_id)
+    ).one()
+    return EvidenceView(id=evidence_id, kind=kind, tool_name=tool_name, content=cited[evidence_id])
 
 
 def case_status(conn: Connection, case_id: str) -> CaseStatus:

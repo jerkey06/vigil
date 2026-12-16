@@ -382,11 +382,32 @@ desde su versión final firmada.
 
 ## 4. Sesión interactiva
 
-`vigil` sin argumentos abre una sesión sobre un caso, con comandos como `/nuevo`, `/abrir <caso>` y
-`/politica local|seudonimizado|remoto`, y `/config` para ver o cambiar ajustes; `/ayuda` los lista. La conversación libre con el modelo
-todavía no está en la CLI. Cuando un modelo interviene, solo propone herramientas y
-afirmaciones: la aplicación valida cada una contra la evidencia antes de aceptarla, con un
-límite de llamadas y de tokens.
+`vigil` sin argumentos abre una sesión en la que escribes en lenguaje natural:
+
+```text
+vigil> investiga alerta.json con auth.log
+vigil> ¿por qué tiene esa clasificación?
+vigil> genera el PDF en inglés
+```
+
+El agente puede crear, abrir y listar casos, adjuntar archivos, investigar una alerta, consultar
+el estado, explicar una evidencia, verificar la integridad y generar el informe. Muestra cada
+herramienta que usa y guarda los informes en la carpeta actual, sin sobrescribir ninguno.
+
+- **Modelo:** necesita uno configurado (`llm.provider` y `llm.model`). Sin modelo, los comandos
+  siguen funcionando.
+- **Archivos:** solo abre rutas que hayas escrito tú, tal como las escribiste.
+- **Evidencias:** si la respuesta cita una evidencia que no existe en el caso, se le pide que la
+  corrija; si insiste, la sesión lo avisa.
+- **Lo que no hace:** aprobar, cerrar, escalar o firmar un caso, cambiar su política de datos ni
+  autorizar consultas externas. Eso se hace con `vigil review`, `/politica` y `/aprobar`.
+- **Política de datos:** la del caso activo decide si el modelo puede recibir la conversación. Sin
+  caso abierto, y en los casos que abre el agente, rige `general.data_policy`. Con `local`, un
+  proveedor remoto como OpenRouter queda bloqueado.
+- **Cambio de caso:** la conversación sobre un caso no pasa a otro.
+
+También hay comandos, como `/nuevo`, `/abrir <caso>`, `/politica local|seudonimizado|remoto` y
+`/config`; `/ayuda` los lista.
 
 ## 5. Capturas y correo
 

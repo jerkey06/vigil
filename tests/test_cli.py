@@ -74,12 +74,14 @@ def test_session_without_config_exits_2(monkeypatch):
 
 def test_session_commands_without_case(monkeypatch, tmp_path):
     _use(monkeypatch, FakeWorkspace(None, ArtifactStore(tmp_path)))
+    monkeypatch.setenv("VIGIL_LLM_MODEL", "")
+    monkeypatch.setenv("SOC_LLM_MODEL", "")
     res = _session(["hola", "/ayuda", "/inventado", "/adjuntar x.pcap", "/estado", "/salir"])
     assert res.exit_code == 0
     assert "VIGIL — sesión interactiva" in res.output
     assert "vigil> " in res.output
     assert "Every alert has a story. VIGIL finds it." in res.output
-    assert "llega con H1-11" in res.output
+    assert "Falta VIGIL_LLM_MODEL" in res.output  # sin modelo, los comandos siguen valiendo
     assert "/adjuntar <ruta>" in res.output
     assert "Comando desconocido: /inventado" in res.output
     assert res.output.count("No hay un caso abierto") == 2

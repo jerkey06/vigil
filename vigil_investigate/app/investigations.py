@@ -275,6 +275,7 @@ def investigate_alert(
     artifact_path: Path | None = None,
     assess: bool = True,
     intel_providers: list[IntelProvider] | None = None,
+    data_policy: DataPolicy = DataPolicy.LOCAL,
 ) -> InvestigationRun:
     """Conserva los originales y ejecuta solo el playbook local incluido con el paquete."""
     raw, payload, inputs = _read_alert(alert_path)
@@ -290,7 +291,7 @@ def investigate_alert(
             and artifact_path.stat().st_size > MAX_CAPTURE_BYTES
         ):
             raise ValueError(tr("La captura supera el límite de 500 MB"))
-    case = cases.open_case(conn, analyst, DataPolicy.LOCAL)
+    case = cases.open_case(conn, analyst, data_policy)
     original = cases.add_artifact(conn, store, case.id, alert_path, contents=raw)
     item = Alert(
         id=f"AL-{secrets.token_hex(6)}",
