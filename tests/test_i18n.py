@@ -1,5 +1,6 @@
 import ast
 import json
+import re
 import string
 from pathlib import Path
 
@@ -17,7 +18,8 @@ EN = json.loads((PACKAGE / "locales" / "en.json").read_text(encoding="utf-8"))
 
 
 def _out(res) -> str:
-    return " ".join(res.output.replace("│", " ").split())  # sin los bordes de la ayuda
+    # sin colores (en GitHub Actions Typer los fuerza) ni los bordes de la ayuda
+    return " ".join(re.sub(r"\x1b\[[0-9;]*m", "", res.output).replace("│", " ").split())
 
 
 def _texts() -> set[str]:
