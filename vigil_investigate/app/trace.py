@@ -26,8 +26,9 @@ REQUEST, ACTION = "user_request", "agent_action"
 MAX_TEXT = 4000
 MAX_ERROR = 300
 
-# ok; refused: no la autorizó el usuario; failed: no válida o falló, y no cambió nada.
-Outcome = Literal["ok", "refused", "failed"]
+# ok; refused: no la autorizó el usuario; failed: no válida o falló; interrupted: la cortó el
+# usuario. Salvo con ok, no cambió nada.
+Outcome = Literal["ok", "refused", "failed", "interrupted"]
 # read: lectura, no necesita permiso; user: lo confirmó; auto: agent.permissions = "auto".
 Authorization = Literal["read", "user", "auto"]
 

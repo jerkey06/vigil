@@ -47,6 +47,7 @@ from vigil_investigate.app import (
 from vigil_investigate.app import timeline as timeline_app
 from vigil_investigate.app import verify as verify_app
 from vigil_investigate.branding import DESCRIPTOR, NAME, TAGLINE
+from vigil_investigate.cli.activity import Activity
 from vigil_investigate.domain.models import Classification, Confidence, DataPolicy, Severity
 from vigil_investigate.i18n import N_, tr
 from vigil_investigate.settings import get_env
@@ -225,13 +226,37 @@ class Session:
         self.agent.analyst = _analyst()  # /config puede haberlo cambiado
         before = self.case_id
         try:
-            reply = self.agent.ask(text, _show_agent_tool, _confirm, _show_destination)
+            with Activity(console, _plain) as activity:
+
+                def confirm(question: str) -> bool:
+                    with activity.paused():
+                        return _confirm(question)
+
+                def finished(name: str, error: str | None) -> None:
+                    _show_agent_tool(name, error)
+                    activity.thinking()
+
+                reply = self.agent.ask(
+                    text,
+                    finished,
+                    confirm,
+                    _show_destination,
+                    activity.tool,
+                    activity.text if console.is_terminal else None,
+                )
         finally:
             if self.case_id != before:
                 console.print(
                     tr("Caso activo: {case_id}", case_id=self.case_id), style="dim", markup=False
                 )
-        console.print(_plain(reply.text or tr("(sin texto)")), highlight=False)
+        if reply.text or not reply.interrupted:
+            console.print(_plain(reply.text or tr("(sin texto)")), highlight=False)
+        if reply.interrupted:
+            console.print(
+                tr("Interrumpido. Lo que ya había terminado se conserva."),
+                style="yellow",
+                markup=False,
+            )
         if reply.unknown_citations:
             console.print(
                 tr(
@@ -407,8 +432,11 @@ def session() -> None:
             except (EOFError, KeyboardInterrupt):
                 console.print()
                 break
-            if not s.handle(line):
-                break
+            try:
+                if not s.handle(line):
+                    break
+            except KeyboardInterrupt:  # un comando con /: su transacción se deshizo
+                console.print(tr("Interrumpido."), style="yellow", markup=False)
     finally:
         ws.close()
 

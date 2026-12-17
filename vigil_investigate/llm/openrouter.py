@@ -25,6 +25,7 @@ from vigil_investigate.llm.base import (
     Usage,
     validate_structured,
 )
+from vigil_investigate.llm.stream import OnText, OpenStream, collect, open_stream
 
 URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -60,6 +61,11 @@ def _urllib_post(
         reason = getattr(e, "reason", e)
         host = urllib.parse.urlsplit(url).hostname
         raise LLMError(f"no se pudo contactar con {host}: {reason}") from None
+
+
+def _urllib_stream(url: str, headers: dict[str, str], body: bytes, timeout: float):
+    opener = _DIRECT.open if is_loopback(url) else urllib.request.urlopen
+    return open_stream(opener, url, headers, body, timeout)
 
 
 def _message(m: Message) -> dict[str, Any]:
@@ -110,6 +116,7 @@ class OpenRouterProvider:
         temperature: float | None = None,
         post: Post = _urllib_post,
         url: str = URL,
+        stream: OpenStream | None = None,
     ) -> None:
         self.model = model
         self._api_key = api_key
@@ -117,6 +124,8 @@ class OpenRouterProvider:
         self._max_tokens = max_tokens
         self._temperature = temperature
         self._post = post
+        # Con un post propio (pruebas) no se abre ninguna conexión por otro lado.
+        self._open_stream = stream or (_urllib_stream if post is _urllib_post else None)
         self._url = url
 
     def __repr__(self) -> str:  # sin la clave
@@ -138,12 +147,40 @@ class OpenRouterProvider:
         # Solo proveedores que soporten herramientas o salida estructurada, sin degradar.
         body["provider"] = {"require_parameters": True}
 
+    def _streaming(self, body: dict[str, Any]) -> None:
+        body["stream"] = True  # OpenRouter incluye siempre el uso en el último fragmento
+
+    def stream(
+        self, messages: Sequence[Message], tools: Sequence[ToolDef], on_text: OnText
+    ) -> LLMResponse:
+        """Como complete, y va pasando a on_text el texto recibido hasta el momento."""
+        if self._open_stream is None:
+            return self.complete(messages, tools)
+        body = self._body(messages, tools, None)
+        self._streaming(body)
+        status, lines = self._open_stream(
+            self._url, self._headers(), json.dumps(body).encode(), self._timeout
+        )
+        return self._parse(status, collect(lines, on_text), None)
+
     def complete(
         self,
         messages: Sequence[Message],
         tools: Sequence[ToolDef] = (),
         response_schema: type[BaseModel] | None = None,
     ) -> LLMResponse:
+        body = self._body(messages, tools, response_schema)
+        status, raw = self._post(
+            self._url, self._headers(), json.dumps(body).encode(), self._timeout
+        )
+        return self._parse(status, raw, response_schema)
+
+    def _body(
+        self,
+        messages: Sequence[Message],
+        tools: Sequence[ToolDef],
+        response_schema: type[BaseModel] | None,
+    ) -> dict[str, Any]:
         body: dict[str, Any] = {"model": self.model, "messages": [_message(m) for m in messages]}
         if self._max_tokens is not None:
             body["max_tokens"] = self._max_tokens
@@ -162,10 +199,11 @@ class OpenRouterProvider:
             }
         if tools or response_schema is not None:
             self._routing(body)
+        return body
 
-        status, raw = self._post(
-            self._url, self._headers(), json.dumps(body).encode(), self._timeout
-        )
+    def _parse(
+        self, status: int, raw: bytes, response_schema: type[BaseModel] | None
+    ) -> LLMResponse:
         try:
             data = json.loads(raw)
         except ValueError:

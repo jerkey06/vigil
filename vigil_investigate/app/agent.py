@@ -28,11 +28,11 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.engine import Connection
 
-from vigil_investigate import i18n
+from vigil_investigate import i18n, interrupts
 from vigil_investigate.app import cases, investigations, reports, review, trace, verify
 from vigil_investigate.app.workspace import Workspace
 from vigil_investigate.core import policy, pseudonyms
-from vigil_investigate.core.model_calls import call_model
+from vigil_investigate.core.model_calls import call_model, respond
 from vigil_investigate.domain.models import DataPolicy
 from vigil_investigate.i18n import tr
 from vigil_investigate.llm import provider_from_env
@@ -44,6 +44,7 @@ from vigil_investigate.llm.base import (
     ToolCall,
     ToolDef,
 )
+from vigil_investigate.llm.stream import OnText
 from vigil_investigate.settings import get_env
 
 log = logging.getLogger(__name__)
@@ -152,6 +153,7 @@ class _PolicyArgs(_Args):
 class Reply(BaseModel):
     text: str
     unknown_citations: list[str] = []  # evidencias citadas que no existen en el caso
+    interrupted: bool = False  # text es lo que había llegado
 
 
 class Destination(BaseModel):
@@ -166,6 +168,8 @@ class Destination(BaseModel):
 OnSend = Callable[[Destination], None]
 # Nombre de la herramienta y su error, o None si fue bien.
 OnTool = Callable[[str, str | None], None]
+# Nombre de la herramienta que empieza.
+OnStart = Callable[[str], None]
 # Pregunta al usuario si autoriza la acción descrita.
 Confirm = Callable[[str], bool]
 _OPENNESS = {DataPolicy.LOCAL: 0, DataPolicy.REMOTE_PSEUDONYMIZED: 1, DataPolicy.REMOTE: 2}
@@ -188,6 +192,7 @@ class Agent:
         self._history_policy = DataPolicy.LOCAL  # política con la que se escribió
         self._sent_to: Destination | None = None  # último destino avisado en este mensaje
         self._requests: dict[str, int] = {}  # caso → entrada de este mensaje en su ledger
+        self._written: Path | None = None  # informe de la acción en curso, aún sin confirmar
         self._typed: list[str] = []  # lo que escribió el usuario: de aquí salen las rutas
 
     def ask(
@@ -196,23 +201,71 @@ class Agent:
         on_tool: OnTool = lambda name, error: None,
         confirm: Confirm = lambda question: False,
         on_send: OnSend = lambda destination: None,
+        on_start: OnStart = lambda name: None,
+        on_text: OnText | None = None,
     ) -> Reply:
         """Responde a un mensaje usando las herramientas que pida el modelo.
 
+        on_text recibe el borrador mientras llega; la respuesta válida es la que se devuelve, que
+        puede ser otra si hubo que corregirla. Ctrl-C corta la llamada al modelo o la herramienta
+        en curso, que se deshace entera, y devuelve lo que hubiera con interrupted.
+
         Lanza LLMError si el modelo no está disponible o la política no lo admite. Lo que las
-        herramientas ya hicieron queda confirmado, también en ese caso."""
+        herramientas ya hicieron queda confirmado, también en esos casos."""
+        with interrupts.held():
+
+            def show(partial: str) -> None:
+                self._draft = partial
+                if on_text is not None:
+                    on_text(partial)
+
+            self._turn: list[Message] = []
+            self._draft = ""
+            try:
+                return self._answer(
+                    text, on_tool, confirm, on_send, on_start, show if on_text else None
+                )
+            except KeyboardInterrupt:
+                return self._interrupted()
+
+    def _interrupted(self) -> Reply:
+        """Cierra el turno para que la conversación pueda seguir."""
+        draft = re.sub(r"\bEV-\w*$", "", self._draft.strip())  # una cita a medias no es una cita
+        done = {m.tool_call_id for m in self._turn if m.role == "tool"}
+        for message in list(self._turn):
+            for call in message.tool_calls:
+                if call.id not in done:  # la API exige un resultado para cada llamada
+                    result = _untrusted(ok=False, error="interrumpida por el usuario")
+                    self._turn.append(Message(role="tool", tool_call_id=call.id, content=result))
+        note = "[El usuario interrumpió esta respuesta]"
+        self._turn.append(Message(role="assistant", content=f"{draft} {note}".strip()))
+        if self.case_id == self._history_case:
+            self._turns.append(self._turn)
+        return Reply(text=draft, unknown_citations=self._unknown_citations(draft), interrupted=True)
+
+    def _answer(
+        self,
+        text: str,
+        on_tool: OnTool,
+        confirm: Confirm,
+        on_send: OnSend,
+        on_start: OnStart,
+        on_text: OnText | None,
+    ) -> Reply:
         self._typed.append(text)
         calls = 0
         self._sync_history()
         self._sent_to = None
         self._requests = {}
         user = Message(role="user", content=text)
-        turn = [user]
+        turn = self._turn = [user]
         corrected = False
         refused: set[str] = set()  # lo que el usuario ya rechazó en este mensaje
         for _ in range(MAX_STEPS):
             history = [m for past in self._turns[-MAX_TURNS:] for m in past]
-            response = self._call([self._system(), *history, *turn], on_send)
+            self._draft = ""
+            response = self._call([self._system(), *history, *turn], on_send, on_text)
+            self._draft = ""  # completa: ya no es un borrador
             if not response.tool_calls:
                 answer = (response.content or "").strip()
                 unknown = self._unknown_citations(answer)
@@ -238,13 +291,18 @@ class Agent:
                     if calls == MAX_CALLS + 1:  # una entrada basta: el resto no se ejecuta
                         self._trace_failed(call, None, "failed", error)
                 else:
-                    result, error = self._run(call, confirm, refused)
+                    try:
+                        result, error = self._run(call, confirm, refused, on_start)
+                    except KeyboardInterrupt:
+                        on_tool(call.name, tr("interrumpida: no ha cambiado nada"))
+                        raise
                 on_tool(call.name, error)
                 message = Message(role="tool", tool_call_id=call.id, content=result)
                 if self.case_id != self._history_case and not self._sync_history():
                     # Del caso anterior no queda nada: solo la petición y este resultado. Si el
                     # modelo había pedido más herramientas, las volverá a pedir.
                     turn = [user, Message(role="assistant", tool_calls=[call]), message]
+                    self._turn = turn
                     break
                 turn.append(message)
 
@@ -277,18 +335,29 @@ class Agent:
 
     # --- Modelo ---
 
-    def _call(self, messages: list[Message], on_send: OnSend) -> LLMResponse:
+    def _call(
+        self, messages: list[Message], on_send: OnSend, on_text: OnText | None
+    ) -> LLMResponse:
+        interrupts.check()  # antes de enviar nada ni registrarlo
         if self._provider is None:
             provider = provider_from_env()  # en cada llamada: /config puede cambiarlo
         else:
             provider = self._provider
         self._announce(provider, on_send)
         if self.case_id is None:
-            return _call_without_case(provider, messages)
+            return _call_without_case(provider, messages, on_text)
         with self.ws.transaction() as conn:
             try:
-                return call_model(conn, provider, self.case_id, PROMPT_VERSION, messages, TOOL_DEFS)
-            except LLMError as e:
+                return call_model(
+                    conn,
+                    provider,
+                    self.case_id,
+                    PROMPT_VERSION,
+                    messages,
+                    TOOL_DEFS,
+                    on_text=on_text,
+                )
+            except (LLMError, KeyboardInterrupt) as e:
                 failure = e  # sale de la transacción sin deshacerla: la llamada queda registrada
         raise failure
 
@@ -349,9 +418,12 @@ class Agent:
 
     # --- Herramientas ---
 
-    def _run(self, call: ToolCall, confirm: Confirm, refused: set[str]) -> tuple[str, str | None]:
+    def _run(
+        self, call: ToolCall, confirm: Confirm, refused: set[str], on_start: OnStart
+    ) -> tuple[str, str | None]:
         """Ejecuta una herramienta en su transacción: (resultado para el modelo, error)."""
-        before = self.case_id
+        before, data_policy = self.case_id, self._history_policy
+        self._written = None
         authorization: trace.Authorization | None = None
         try:
             tool = TOOLS.get(call.name)
@@ -359,13 +431,23 @@ class Agent:
                 raise LookupError(tr("No existe la herramienta {name}", name=call.name))
             args = tool.args.model_validate(call.arguments)
             authorization = self._authorize(tool, args, confirm, refused)  # sin transacción
+            on_start(call.name)
             with self.ws.transaction() as conn:
                 start = trace.last_seq(conn, before) if before else 0
-                result = tool.run(self, conn, args)
+                with interrupts.allowed():  # lo que sigue, hasta confirmar, no se corta
+                    result = tool.run(self, conn, args)
                 requests = self._trace_done(conn, call, tool, authorization, before, start)
             self._requests |= requests  # ya confirmadas
-        except ERRORS as e:
-            self.case_id = before  # la transacción se deshizo: el caso nuevo no existe
+        except (*ERRORS, KeyboardInterrupt) as e:
+            # La transacción se deshizo: ni el caso nuevo ni el informe existen.
+            self.case_id, self._history_policy = before, data_policy
+            if self._written is not None:
+                self._written.unlink(missing_ok=True)
+            if isinstance(e, KeyboardInterrupt):
+                self._trace_failed(
+                    call, authorization, "interrupted", "interrumpida por el usuario"
+                )
+                raise
             self._trace_failed(
                 call, authorization, "refused" if isinstance(e, _Refused) else "failed", str(e)
             )
@@ -582,13 +664,26 @@ class Agent:
             "json": reports.export_incident_report_json,
         }[args.format]
         data = export(conn, case_id, language=language)
-        path = _write_new(
+        path = self._write_new(
             f"{case_id}-{language}",
             args.format,
             data.encode("utf-8") if isinstance(data, str) else data,
         )
         # Solo el nombre: la carpeta suele llevar el nombre del usuario y puede ir fuera.
         return {"file": path.name, "format": args.format, "language": language}
+
+    def _write_new(self, stem: str, suffix: str, data: bytes) -> Path:
+        """Guarda en la carpeta actual sin sobrescribir nada; el nombre no lo elige el modelo."""
+        n = 1
+        while True:
+            path = Path.cwd() / (f"{stem}.{suffix}" if n == 1 else f"{stem}-{n}.{suffix}")
+            try:
+                with path.open("xb") as f:
+                    self._written = path  # si la acción no se confirma, se borra
+                    f.write(data)
+                return path
+            except FileExistsError:
+                n += 1
 
 
 def _written_in(text: str) -> str | None:
@@ -627,19 +722,6 @@ def _language(args: _ReportArgs) -> Literal["es", "en"]:
     return args.language or ("en" if i18n.language() == "en" else "es")
 
 
-def _write_new(stem: str, suffix: str, data: bytes) -> Path:
-    """Guarda en la carpeta actual sin sobrescribir nada; el nombre no lo elige el modelo."""
-    n = 1
-    while True:
-        path = Path.cwd() / (f"{stem}.{suffix}" if n == 1 else f"{stem}-{n}.{suffix}")
-        try:
-            with path.open("xb") as f:
-                f.write(data)
-            return path
-        except FileExistsError:
-            n += 1
-
-
 def _summary(conn: Connection, case_id: str) -> dict[str, Any]:
     """Estado del caso con los motivos de su clasificación."""
     status = cases.case_status(conn, case_id)
@@ -658,7 +740,9 @@ def _summary(conn: Connection, case_id: str) -> dict[str, Any]:
     }
 
 
-def _call_without_case(provider: LLMProvider, messages: list[Message]) -> LLMResponse:
+def _call_without_case(
+    provider: LLMProvider, messages: list[Message], on_text: OnText | None
+) -> LLMResponse:
     """Sin caso no hay ledger donde registrar la llamada, pero rige la política por defecto."""
     data_policy = cases.default_policy()
     if policy.violation(data_policy, provider):
@@ -673,7 +757,13 @@ def _call_without_case(provider: LLMProvider, messages: list[Message]) -> LLMRes
     if data_policy is DataPolicy.REMOTE_PSEUDONYMIZED and getattr(provider, "remote", True):
         masker = pseudonyms.Pseudonymizer({})
         messages = masker.messages(messages)
-    response = provider.complete(messages, TOOL_DEFS)
+    show = on_text
+    if on_text is not None and masker is not None:
+
+        def show(text: str) -> None:
+            on_text(masker.restore_partial(text))
+
+    response = respond(provider, messages, TOOL_DEFS, on_text=show)
     log.info(
         "llamada al modelo sin caso",
         extra={

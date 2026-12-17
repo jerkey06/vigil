@@ -425,5 +425,12 @@
  "acción del agente {seq}: falta la petición que la originó": "agent action {seq}: the request behind it is missing",
  "acción del agente {seq}: sus efectos no están en el ledger": "agent action {seq}: its effects are not in the ledger",
  "  {n} acciones del agente, todas con la petición que las originó": "  {n} agent actions, each with the request behind it",
- "La política de datos ya es {policy}": "The data policy is already {policy}"
+ "La política de datos ya es {policy}": "The data policy is already {policy}",
+ "interrumpida: no ha cambiado nada": "interrupted: nothing changed",
+ "Pensando…": "Thinking…",
+ "{name} en curso…": "{name} running…",
+ "Escribiendo…": "Writing…",
+ "(Esc o Ctrl-C para interrumpir)": "(Esc or Ctrl-C to interrupt)",
+ "Interrumpido. Lo que ya había terminado se conserva.": "Interrupted. Whatever had already finished is kept.",
+ "Interrumpido.": "Interrupted."
 }
