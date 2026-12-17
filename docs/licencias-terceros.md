@@ -23,11 +23,12 @@ dependencia sin modificar, importada dinámicamente desde su paquete. Las depend
 | BSD-2/3-Clause | click, colorama, idna, jinja2, lxml, markupsafe, pycparser, pygments, reportlab, starlette, uvicorn |
 | Apache-2.0 | opentelemetry-api, python-evtx, python-multipart, tzdata; cryptography (Apache-2.0 o BSD-3-Clause) |
 | ISC, PSF-2.0, dominio público | shellingham, typing-extensions, hexdump |
-| **LGPL-2.1-only** | **docxtpl** |
+| **LGPL-2.1-only** | **docform** |
 | **LGPL-3.0-only** | **psycopg** (y `psycopg-binary` si se instala) |
 
-### docxtpl (LGPL-2.1)
+### docform (LGPL-2.1)
 
+- **Origen:** continuación de docxtpl (python-docx-template), con la misma licencia.
 - **Uso:** genera el informe DOCX a partir de la plantilla institucional. No se modifica ni se
   copia código suyo: se importa desde su paquete.
 - **Obligaciones al redistribuir:**
@@ -40,7 +41,7 @@ dependencia sin modificar, importada dinámicamente desde su paquete. Las depend
 
 - **Uso:** el mismo patrón, como driver de PostgreSQL detrás de SQLAlchemy.
 - **`psycopg-binary`:** incluye `libpq` (licencia PostgreSQL, permisiva) y OpenSSL (Apache-2.0).
-- **Obligaciones:** las mismas que con docxtpl. Si se distribuyera un ejecutable congelado
+- **Obligaciones:** las mismas que con docform. Si se distribuyera un ejecutable congelado
   (PyInstaller o similar), habría que conservar la posibilidad de sustituir la biblioteca.
 
 ## 3. TShark en la imagen del sandbox (GPL-2.0-or-later)

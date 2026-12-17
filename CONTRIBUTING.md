@@ -252,7 +252,7 @@ los filtros `default` y `length`, los estilos de Word y las imágenes
 locales habituales. Las variables desconocidas provocan un error.
 El límite de entrada es de 8 MiB. Se rechazan las relaciones externas,
 el contenido activo y los campos de Word ajenos a la numeración.
-[Documentación de docxtpl](https://docxtpl.readthedocs.io/en/stable/)
+[Documentación de docform](https://docform.readthedocs.io/en/latest/)
 
 En PDF y DOCX los indicadores de red se muestran desactivados. Por ejemplo,
 `hxxps://portal[.]example/login`, `192[.]0[.]2[.]7` y `usuario[@]correo[.]example`.
