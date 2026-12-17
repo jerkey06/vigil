@@ -1,7 +1,7 @@
 {
   "kind": "scripted",
   "model": "guion-manual",
-  "prompt_version": "agent-v3",
+  "prompt_version": "agent-v4",
   "responses": [
     {
       "tool_calls": [
