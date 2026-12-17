@@ -355,14 +355,14 @@ vigil_investigate/
 ├── playbooks/  versioned YAML + schema and conditions
 ├── tools/      logs, sigma, mitre, intel, email, pcap (no LLM dependency)
 ├── evidence/   ledger, original-file store, Ed25519 signing
-├── reporting/  JSON, PDF (ReportLab), DOCX (docxtpl)
+├── reporting/  JSON, PDF (ReportLab), DOCX (docform)
 ├── llm/        OpenRouter and local models, with recording and replay
 ├── storage/    SQLAlchemy Core + Alembic migrations
 └── pcap/       isolated TShark worker
 ```
 
 **Stack:** Pydantic v2; SQLAlchemy Core on PostgreSQL 18 (psycopg 3) with Alembic; Typer
-and Rich for the CLI; FastAPI and Uvicorn for the API; ReportLab and docxtpl for reports;
+and Rich for the CLI; FastAPI and Uvicorn for the API; ReportLab and docform for reports;
 cryptography for signing.
 
 The rationale for these decisions is in the [technical design](docs/diseno-tecnico.md).
