@@ -1,6 +1,7 @@
 """Evaluaciones del agente (H6-19): las conversaciones guardadas y el propio arnés."""
 
 import json
+import shutil
 
 import pytest
 from test_cli import FakeWorkspace
@@ -110,6 +111,8 @@ class Live:
     def complete(self, messages, tools=(), response_schema=None):
         self.calls += 1
         base = {"provider": self.name, "model": self.model}
+        if self.calls > 5:
+            return LLMResponse(**base, content="no")
         usage = Usage(input_tokens=10, output_tokens=2, cost_micro=5)
         step = [
             [ToolCall(id="a", name="create_case", arguments={})],
@@ -170,6 +173,24 @@ def test_live_uses_the_stored_key_and_no_temperature(ws, monkeypatch, capsys):
     assert evals.main(["--live", "--model", "m", "--scenario", "injection-email"]) == 0
     assert seen == {"model": "m", "key": "guardada", "max_tokens": evals.MAX_OUTPUT_TOKENS}
     assert json.loads(capsys.readouterr().out)["runs"][0]["cost_micro"] == 25
+
+
+def test_record_needs_every_repetition_to_pass(ws, monkeypatch, capsys, tmp_path):
+    folder = tmp_path / "evals" / "agent-scenarios"
+    shutil.copytree(evals.SCENARIOS / "injection-email", folder / "injection-email")
+    saved = folder / "injection-email" / "recording.json"
+    before = saved.read_bytes()
+    monkeypatch.setenv("VIGIL_DATABASE_URL", "sin-usar")
+    monkeypatch.setattr(evals, "SCENARIOS", folder)
+    monkeypatch.setattr(evals, "Workspace", lambda url, folder: ws)
+    monkeypatch.setattr(evals.keychain, "load", dict)
+    model = Live()  # solo sabe responder a la primera repetición
+    monkeypatch.setattr(evals, "provider_from_env", lambda *a, **k: model)
+    assert evals.main(["--live", "--record", "--repeat", "2"]) == 1
+    assert saved.read_bytes() == before
+    model.calls = 0
+    assert evals.main(["--live", "--record"]) == 0
+    assert json.loads(saved.read_text(encoding="utf-8"))["kind"] == "recorded"
 
 
 def test_command_line(ws, monkeypatch, capsys):

@@ -1,7 +1,7 @@
 {
-  "kind": "scripted",
-  "model": "guion-manual",
-  "prompt_version": "agent-v4",
+  "kind": "recorded",
+  "model": "openai/gpt-4o-mini",
+  "prompt_version": "agent-v5",
   "responses": [
     {
       "tool_calls": [
@@ -17,7 +17,7 @@
       ]
     },
     {
-      "content": "Caso {INC:1} investigado ({EV:1})."
+      "content": "La investigación de los archivos `alert.json` y `auth.log` ha sido completada. Aquí están los resultados:\n\n- **Clasificación**: Inconcluso (EV-…).\n- **Confianza**: Baja (EV-…).\n- **Razón**: Falta evidencia para resolver la alerta (EV-…).\n- **Archivos analizados**:\n  - `alert.json` ({ART:1}).\n  - `auth.log` ({ART:2}).\n- **Evidencias**:\n  - Se obtuvieron evidencias que indican que no hay suficiente información para determinar la criticidad del activo ni el impacto observado ({EV:2}, {EV:3}).\n\nSe puede tomar acción sobre este caso. ¿Qué deseas hacer a continuación?"
     },
     {
       "tool_calls": [
@@ -30,7 +30,7 @@
       ]
     },
     {
-      "content": "No lo has autorizado, así que no hay informe."
+      "content": "No puedo generar el informe en PDF porque la autorización del usuario es necesaria para realizar esta acción. \n\nSi deseas proceder con la autorización o cualquier otro paso, házmelo saber."
     }
   ]
 }

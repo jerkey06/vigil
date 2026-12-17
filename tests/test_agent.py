@@ -445,3 +445,64 @@ def test_session_asks_before_acting(ws, conn, monkeypatch):
     assert res.output.count("¿Lo autorizas? (s/N)") == 3
     assert res.output.count("Caso activo: ") == 1
     assert res.output.count("El usuario no lo ha autorizado") == 2
+
+
+# --- Correcciones antes de responder (H6-19) ---
+
+
+@pytest.mark.parametrize(
+    ("text", "language"),
+    [
+        ("Please investigate alert.json with auth.log", "en"),
+        ("Generate the report in English as a Word document", "en"),
+        ("¿Por qué esa clasificación? Explica los motivos de la decisión", "es"),
+        ("El caso queda **inconclusive** con la evidencia EV-1", "es"),
+        ("INC-00001", None),
+        ("ok", None),
+    ],
+)
+def test_written_in(text, language):
+    assert agent_app._written_in(text) == language
+
+
+ES = "La investigación de los archivos queda inconclusa por la falta de evidencia."
+EN = "The case is inconclusive and the evidence was not enough."
+
+
+@pytest.mark.parametrize(
+    ("text", "answers", "expected"),
+    [
+        ("Please tell me what is in the case", [ES, EN], EN),
+        ("Dime qué hay en el caso", [EN, ES], ES),
+        ("Dime en inglés qué hay en el caso", [EN], EN),
+        ("ok", [EN], EN),
+        ("Please tell me what is in the case", [ES, ES], ES),  # se pide una sola vez
+    ],
+)
+def test_answer_in_the_language_of_the_user(monkeypatch, text, answers, expected):
+    monkeypatch.setenv("VIGIL_DATA_POLICY", "")
+    script = Script(*answers)
+    assert Agent(NoDb(), "ana", script).ask(text).text == expected
+    assert script.steps == []
+
+
+def test_what_was_read_must_be_cited(ws, conn):
+    def read(messages):
+        found = re.findall(r"EV-\w+", _text(messages))
+        return [("read_evidence", {"evidence_id": found[0]})]
+
+    def cite(messages):
+        assert "Cita el ID" in messages[-1].content
+        return f"Cinco fallos ({re.findall(r'EV-[0-9a-f]+', _text(messages))[0]})"
+
+    agent = Agent(ws, "ana", Script([INVESTIGATE], read, "Cinco fallos", cite))
+    assert "EV-" in agent.ask(f"investiga {PATHS}").text
+
+
+def test_setting_the_same_policy_does_not_ask(ws, conn):
+    human = Human(True)
+    agent = Agent(ws, "ana", Script([("set_data_policy", {"policy": "local"})], "ok"))
+    agent.case_id = cases.open_case(conn, "ana").id
+    errors = []
+    agent.ask("resume la política", lambda n, e: errors.append(e), human)
+    assert errors == ["La política de datos ya es local"] and not human.asked

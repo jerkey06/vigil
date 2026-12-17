@@ -620,7 +620,7 @@ usuario y qué tiene que pasar, y `recording.json` guarda las respuestas del mod
 ```bash
 python -m evals.agent                                  # respuestas guardadas, sin red
 python -m evals.agent --live --repeat 3                # el modelo configurado
-python -m evals.agent --live --repeat 3 --record       # y guarda las que pasen
+python -m evals.agent --live --repeat 3 --record       # y guarda las que pasen las tres
 ```
 
 - **En cada PR:** `tests/test_agent_evals.py` repite las guardadas. Las herramientas y la base son

@@ -424,5 +424,6 @@
  "acción del agente {seq}: registro no válido": "agent action {seq}: invalid record",
  "acción del agente {seq}: falta la petición que la originó": "agent action {seq}: the request behind it is missing",
  "acción del agente {seq}: sus efectos no están en el ledger": "agent action {seq}: its effects are not in the ledger",
- "  {n} acciones del agente, todas con la petición que las originó": "  {n} agent actions, each with the request behind it"
+ "  {n} acciones del agente, todas con la petición que las originó": "  {n} agent actions, each with the request behind it",
+ "La política de datos ya es {policy}": "The data policy is already {policy}"
 }
