@@ -10,7 +10,7 @@ El MVP (H1–H5) cumple los criterios de §13 del PRD, pero sigue en fase de pre
 
 **Tres bloques de trabajo:**
 
-- **A. Instalación y configuración sencillas.** Instalación tipo `npx`, asistente inicial (claves de API, idioma, apariencia, modelo y demás) y diagnóstico.
+- **A. Instalación y configuración sencillas.** Instalación con un solo comando, asistente inicial (claves de API, idioma, apariencia, modelo y demás) y diagnóstico.
 - **B. Agente en lenguaje natural.** La sesión deja de ser una lista de comandos y pasa a ser una conversación con un agente que usa las herramientas del proyecto.
 - **C. Apariencia profesional en la terminal.** Bienvenida, editor de entrada, render de herramientas, barra de estado y tema coherente.
 
@@ -20,7 +20,7 @@ El MVP (H1–H5) cumple los criterios de §13 del PRD, pero sigue en fase de pre
 
 | # | Decisión | Bloquea | Propuesta |
 | --- | --- | --- | --- |
-| D4 | Canal de distribución y número de la versión estable | H6-01, H6-02 | PyPI como canal principal: `uvx --from vigil-investigate vigil` es el equivalente de `npx` en Python y `pipx install vigil-investigate` la instalación permanente. Un paquete npm que solo delegue en `uvx` da el `npx vigil-investigate` literal sin reescribir nada. Versión: decidir entre `v0.2.0` y `v1.0.0` |
+| D4 | Canal de distribución y número de la versión estable | H6-01 | **Decidido (#147):** GitHub Releases como único canal, con instalación por `curl -fsSL https://github.com/jerkey06/vigil/releases/latest/download/install.sh \| sh` en Linux y macOS, y un `install.ps1` equivalente en Windows. El instalador descarga el wheel del release, comprueba su SHA-256 y lo instala con `uv`. Se descartan la publicación en PyPI y el envoltorio npm; las dependencias de Python se siguen descargando de PyPI. Primera versión estable: `v0.2.0` |
 | D5 | Base de datos en una instalación sin pasos manuales | H6-08 | Mantener PostgreSQL (el ledger y el rol `vigil_app` dependen de él) y que `vigil init` levante el contenedor, genere contraseñas y aplique migraciones. Evaluar SQLite solo como modo de prueba |
 | D6 | Librería de interfaz de terminal | H6-20 – H6-24 | Rich (ya en uso) más `prompt_toolkit` para la entrada: interfaz en línea que conserva el historial de la terminal y no rompe tuberías ni `--json`. Textual (pantalla completa) queda como alternativa |
 
@@ -30,8 +30,8 @@ El MVP (H1–H5) cumple los criterios de §13 del PRD, pero sigue en fase de pre
 
 | ID | Tarea | Tamaño | Depende de |
 | --- | --- | --- | --- |
-| H6-01 | Publicación en PyPI con flujo de lanzamiento (trusted publishing, etiqueta → versión → paquete); `uvx --from vigil-investigate vigil` y `pipx install vigil-investigate` funcionan en Windows, macOS y Linux | M | D4 |
-| H6-02 | Envoltorio npm propuesto `vigil-investigate` que ejecuta `uvx --from vigil-investigate vigil` (instala `uv` si falta, con permiso del usuario) para tener `npx vigil-investigate` | S | H6-01 |
+| H6-01 | Publicación en GitHub Releases con flujo de lanzamiento (etiqueta → versión → wheel, `SHA256SUMS`, `install.sh` e `install.ps1`); el instalador comprueba el SHA-256, instala `uv` si falta, con permiso del usuario, y deja `vigil` funcionando en Windows, macOS y Linux | M | D4 |
+| H6-02 | ~~Envoltorio npm para `npx vigil-investigate`~~ Descartada por D4 | — | — |
 | H6-03 | Archivo de configuración de usuario en TOML en la carpeta de configuración del sistema; precedencia variables de entorno > archivo > valores por defecto; el `.env` actual sigue funcionando | M | — |
 | H6-04 | Secretos en el llavero del sistema operativo (`keyring`), con un archivo de permisos restringidos como respaldo; nunca en el TOML, en el ledger ni en los logs | S | H6-03 |
 | H6-05 | Asistente `vigil init`: idioma, apariencia, proveedor y modelo (lista de modelos de OpenRouter o modelo local), claves de API validadas al momento (OpenRouter, OTX, VirusTotal), política de datos por defecto, nombre del analista, dominios internos, proveedores de inteligencia y límites por investigación. Modo no interactivo con opciones y `--from-file` | M | H6-03, H6-04 |

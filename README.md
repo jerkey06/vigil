@@ -404,8 +404,8 @@ MVP milestones are complete:
 The next milestone is H6 in the [user experience plan](docs/plan-experiencia.md):
 
 - [ ] **H6, user experience:** move beyond the pre-release phase.
-  - One-command installation (`uvx --from vigil-investigate vigil`) and `vigil init` setup for
-    API keys, language, appearance, and model.
+  - One-command installation from GitHub Releases (`curl … | sh`, or PowerShell on Windows) and
+    `vigil init` setup for API keys, language, appearance, and model.
   - Natural-language conversational sessions with the same evidence, permission, and data
     policy rules.
   - Terminal themes, autocomplete, tool rendering, and a status bar.
