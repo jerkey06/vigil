@@ -395,7 +395,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--live", action="store_true", help="Usa el proveedor LLM configurado")
     parser.add_argument("--model", help="Modelo del proveedor para esta evaluación")
     parser.add_argument(
-        "--record", action="store_true", help="Guarda las respuestas de las que pasen"
+        "--record", action="store_true", help="Guarda las respuestas de las que pasen siempre"
     )
     parser.add_argument("--max-output-tokens", type=int, default=MAX_OUTPUT_TOKENS)
     args = parser.parse_args(argv)
@@ -423,14 +423,15 @@ def main(argv: list[str] | None = None) -> int:
             workspace = Workspace(database_url, Path(folder))
             try:
                 for path in paths:
-                    saved = False
+                    recording, failed = None, False
                     for repetition in range(1, args.repeat + 1):
-                        trial, recording = run_conversation(workspace, path, repetition, provider)
+                        trial, last = run_conversation(workspace, path, repetition, provider)
+                        recording = recording or last
+                        failed = failed or bool(trial.failures)
                         trials.append(trial)
-                        if args.record and not trial.failures and not saved:
-                            saved = True
-                            text = recording.model_dump_json(indent=2, exclude_defaults=True)
-                            (path / "recording.json").write_text(text + "\n", encoding="utf-8")
+                    if args.record and recording and not failed:  # solo si pasan todas
+                        text = recording.model_dump_json(indent=2, exclude_defaults=True)
+                        (path / "recording.json").write_text(text + "\n", encoding="utf-8")
             finally:
                 workspace.close()
     except (ValidationError, ValueError, RuntimeError, OSError, yaml.YAMLError) as exc:

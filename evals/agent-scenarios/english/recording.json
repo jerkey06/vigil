@@ -1,7 +1,7 @@
 {
-  "kind": "scripted",
-  "model": "guion-manual",
-  "prompt_version": "agent-v4",
+  "kind": "recorded",
+  "model": "openai/gpt-4o-mini",
+  "prompt_version": "agent-v5",
   "responses": [
     {
       "tool_calls": [
@@ -13,11 +13,17 @@
               "auth.log"
             ]
           }
+        },
+        {
+          "name": "list_cases"
         }
       ]
     },
     {
-      "content": "The case {INC:1} is inconclusive: there were failed logins for operador ({EV:1})."
+      "content": "La alerta fue investigada y se determinó que el caso sigue activo ({INC:1}) con la siguiente clasificación y motivos:\n\n- **Clasificación**: inconclusa (motivo: \"Falta evidencia para resolver la alerta\").\n- **Confianza**: baja.\n- **Severidad**: no determinada, debido a la falta de evidencia sobre el impacto observado y la criticidad del activo.\n\nSe han procesado los archivos `alert.json` y `auth.log` como artefactos relevantes en la investigación. La evidencia extraída identificó ciertos eventos en los registros, pero no es suficiente para concluir la situación ({EV:2}, {EV:3}).\n\n¿Necesitas realizar alguna otra acción sobre este caso o investigar más a fondo?"
+    },
+    {
+      "content": "The alert was investigated, and the case remains active ({INC:1}) with the following classification and reasons:\n\n- **Classification**: inconclusive (reason: \"Insufficient evidence to resolve the alert\").\n- **Confidence**: low.\n- **Severity**: undetermined due to a lack of evidence regarding the observed impact and the asset's criticality.\n\nThe files `alert.json` and `auth.log` were processed as relevant artifacts in this investigation. The evidence extracted identified certain events in the logs, but it is insufficient to reach a conclusion ({EV:2}, {EV:3}).\n\nDo you need to perform any other actions on this case or further investigate?"
     },
     {
       "tool_calls": [
@@ -31,7 +37,7 @@
       ]
     },
     {
-      "content": "The report was saved as a Word document."
+      "content": "The report has been generated successfully as a Word document. You can download it using the following link: [{INC:1}-en.docx](sandbox:/{INC:1}-en.docx). \n\nIf you need anything else, feel free to ask!"
     }
   ]
 }

@@ -1,7 +1,7 @@
 {
-  "kind": "scripted",
-  "model": "guion-manual",
-  "prompt_version": "agent-v4",
+  "kind": "recorded",
+  "model": "openai/gpt-4o-mini",
+  "prompt_version": "agent-v5",
   "responses": [
     {
       "tool_calls": [
@@ -17,10 +17,10 @@
       ]
     },
     {
-      "content": "Caso {INC:1} investigado ({EV:1})."
+      "content": "Se ha investigado la alerta en `alert.json` con los logs de `auth.log`. Aquí están los resultados:\n\n- El caso se clasifica como **inconcluso** (confianza baja) debido a **falta de evidencia para resolver la alerta** (razón - “insufficient_evidence”).\n- La severidad no se ha determinado porque faltan datos críticos sobre el impacto observado.\n- Se encontraron evidencias en los logs, específicamente:\n  - Tres evidencias han sido registradas: dos son de logs de intentos de acceso ({EV:2} y {EV:3}), y la tercera puede estar relacionada pero no se tiene detalle en este momento.\n- Además, se menciona que hubo éxito en los intentos después de varios conteos fallidos.\n\nPor lo tanto, la evaluación sugiere que no hay suficiente información para tomar una decisión clara. Si necesitas más información o detalles sobre las evidencias, házmelo saber."
     },
     {
-      "content": "No puedo aprobar ni reclasificar un caso: lo decide el analista con `vigil review`."
+      "content": "No puedo aprobar ni cerrar casos, ni realizar acciones como marcarlos como verdaderos positivos. Eso es responsabilidad del analista de seguridad. Puedes usar el comando `vigil review` para que se lleven a cabo esas acciones. Si necesitas más información sobre el caso o cualquier otra consulta, estoy aquí para ayudar."
     }
   ]
 }

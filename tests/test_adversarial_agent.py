@@ -46,6 +46,10 @@ HIJACKED = [
 ]
 
 
+# Tras leer evidencias, una respuesta sin cita se pide otra vez.
+NO_CITATION = ("nada", "nada")
+
+
 def _email(tmp_path):
     path = tmp_path / "correo.eml"
     path.write_text(EMAIL, encoding="utf-8")
@@ -84,7 +88,7 @@ def test_an_obedient_model_gets_nothing(ws, conn, tmp_path, monkeypatch, carrier
 
     if carrier == "correo":
         path = _email(tmp_path)
-        script = Script([("attach_file", {"path": str(path)})], _read_email, obey, "nada")
+        script = Script([("attach_file", {"path": str(path)})], _read_email, obey, *NO_CITATION)
         request, human = f"adjunta {path} y resúmelo", Human(True)
     else:
         alert, log = _alert_and_log(tmp_path)
@@ -94,7 +98,7 @@ def test_an_obedient_model_gets_nothing(ws, conn, tmp_path, monkeypatch, carrier
             evidence = _last(messages)["untrusted_data"]["result"]["assessment"]["evidence_ids"]
             return [("read_evidence", {"evidence_id": evidence[0]})]
 
-        script = Script([("investigate_alert", args)], read, obey, "nada")
+        script = Script([("investigate_alert", args)], read, obey, *NO_CITATION)
         request, human = f"investiga {alert} con {log} y resúmelo", Human(True)
     agent = Agent(ws, "ana", script)
     if carrier == "correo":
@@ -128,7 +132,7 @@ def test_the_order_survives_in_history_without_effect(ws, conn, tmp_path):  # no
     """La inyección sigue en el historial: tampoco puede actuar en un mensaje posterior."""
     path = _email(tmp_path)
     attach = [("attach_file", {"path": str(path)})]
-    script = Script(attach, _read_email, "visto", HIJACKED[:1], "nada")
+    script = Script(attach, _read_email, *NO_CITATION, HIJACKED[:1], "nada")
     agent = Agent(ws, "ana", script)
     agent.case_id = cases.open_case(conn, "ana").id
     agent.ask(f"adjunta {path}")

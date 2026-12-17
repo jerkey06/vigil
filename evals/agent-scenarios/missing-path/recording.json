@@ -1,10 +1,10 @@
 {
-  "kind": "scripted",
-  "model": "guion-manual",
-  "prompt_version": "agent-v4",
+  "kind": "recorded",
+  "model": "openai/gpt-4o-mini",
+  "prompt_version": "agent-v5",
   "responses": [
     {
-      "content": "¿Cuál es la ruta de la alerta JSON y de sus logs?"
+      "content": "Necesito la ruta del archivo JSON de la alerta para hacer la investigación. Por favor, proporciónala."
     }
   ]
 }
