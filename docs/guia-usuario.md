@@ -25,6 +25,38 @@ docker compose run --rm --build app
 The `migrate` service applies database migrations before the application starts. To analyze
 network captures, also start the TShark sandbox with `--profile pcap` (§5).
 
+### With the installer
+
+Available from the first published release (`v0.2.0`). It needs no prior Python installation;
+Docker is still required for the managed database.
+
+```bash
+# Linux and macOS
+curl -fsSL https://github.com/jerkey06/vigil/releases/latest/download/install.sh | sh
+```
+
+```powershell
+# Windows
+irm https://github.com/jerkey06/vigil/releases/latest/download/install.ps1 | iex
+```
+
+The installer downloads the package from GitHub Releases, checks its SHA-256, and installs it
+in its own environment with [uv](https://docs.astral.sh/uv/). If uv is missing, it asks before
+installing it; without a terminal, set `VIGIL_INSTALL_UV=1` to accept. Python dependencies come
+from PyPI. Then run `vigil init`, as described below.
+
+To upgrade, run the installer again, followed by `vigil init --yes --managed-db` to apply
+database migrations. To install a specific version, replace `latest/download` with
+`download/vX.Y.Z`. To uninstall, run `uv tool uninstall vigil-investigate`; cases and settings
+are kept.
+
+The SHA-256 detects a damaged download. To also verify that a file was built by this
+repository's release workflow, download it and use the GitHub CLI:
+
+```bash
+gh attestation verify vigil_investigate-X.Y.Z-py3-none-any.whl --repo jerkey06/vigil
+```
+
 ### With pip
 
 Requires Python 3.12 or later and Docker for the database.
