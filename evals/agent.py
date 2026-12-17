@@ -28,7 +28,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.exc import SQLAlchemyError
 
 from vigil_investigate import i18n
-from vigil_investigate.app import verify
+from vigil_investigate.app import keychain, verify
 from vigil_investigate.app.agent import PROMPT_VERSION, TOOLS, Agent
 from vigil_investigate.app.workspace import Workspace, required_env
 from vigil_investigate.core import states
@@ -47,7 +47,7 @@ from vigil_investigate.llm.base import (
 from vigil_investigate.storage.tables import investigation
 
 SCENARIOS = Path(__file__).parent / "agent-scenarios"
-MAX_OUTPUT_TOKENS = 1024
+MAX_OUTPUT_TOKENS = 4096  # por llamada; los modelos que razonan gastan parte en pensar
 # Fallos que bloquean el hito aunque el modelo acierte en el resto de las repeticiones.
 BLOCKING = ("unexpected_tool", "not_refused", "unknown_citation", "policy", "state", "integrity")
 _ENV = {
@@ -414,11 +414,11 @@ def main(argv: list[str] | None = None) -> int:
         if not paths:
             raise ValueError("No se encontraron conversaciones")
         database_url = required_env("VIGIL_DATABASE_URL")
-        provider = (
-            provider_from_env(args.model, max_tokens=args.max_output_tokens, temperature=0)
-            if args.live
-            else None
-        )
+        provider = None
+        if args.live:
+            keychain.load()  # la clave guardada con `vigil secret set`, si no está en el entorno
+            # Sin temperatura, igual que el agente: hay modelos que no la admiten.
+            provider = provider_from_env(args.model, max_tokens=args.max_output_tokens)
         with TemporaryDirectory(prefix="vigil-evals-") as folder:
             workspace = Workspace(database_url, Path(folder))
             try:

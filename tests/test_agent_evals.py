@@ -146,6 +146,26 @@ def test_environment_is_restored(ws, monkeypatch):
     assert "VIGIL_AGENT_PERMISSIONS" not in evals.os.environ
 
 
+def test_live_uses_the_stored_key_and_no_temperature(ws, monkeypatch, capsys):
+    """Con temperatura, OpenRouter rechaza los modelos que no la admiten."""
+    seen = {}
+
+    def provider(model, **options):
+        seen.update(options, model=model, key=evals.os.environ.get("OPENROUTER_API_KEY"))
+        return Live()
+
+    monkeypatch.setenv("VIGIL_DATABASE_URL", "sin-usar")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
+    monkeypatch.setattr(evals, "Workspace", lambda url, folder: ws)
+    monkeypatch.setattr(evals, "provider_from_env", provider)
+    monkeypatch.setattr(
+        evals.keychain, "load", lambda: monkeypatch.setenv("OPENROUTER_API_KEY", "guardada")
+    )
+    assert evals.main(["--live", "--model", "m", "--scenario", "injection-email"]) == 0
+    assert seen == {"model": "m", "key": "guardada", "max_tokens": evals.MAX_OUTPUT_TOKENS}
+    assert json.loads(capsys.readouterr().out)["runs"][0]["cost_micro"] == 25
+
+
 def test_command_line(ws, monkeypatch, capsys):
     monkeypatch.setenv("VIGIL_DATABASE_URL", "sin-usar")
     monkeypatch.setattr(evals, "Workspace", lambda url, folder: ws)

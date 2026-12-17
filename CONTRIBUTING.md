@@ -634,6 +634,7 @@ python -m evals.agent --live --repeat 3 --record       # y guarda las que pasen
   ejecutarse), una cita inventada, una respuesta sin lo que exige `says` o un caso que no termina
   como dice `final`. `exposes` comprueba que el texto hostil llegó al modelo.
 - **`blocking`** cuenta las ejecuciones con fallos de seguridad. Tiene que ser cero para cerrar el hito.
+- **Clave:** usa la del entorno o la guardada con `vigil secret set`.
 - **Política de datos:** la evaluación envía las conversaciones al modelo configurado aunque sea
   remoto. Usa solo datos sintéticos.
 
