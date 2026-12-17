@@ -156,3 +156,5 @@ def configure(stream: TextIO | None = None) -> None:
         old.close()
     logger.addHandler(handler)
     logger.setLevel(level)
+    # Al interrumpir una consulta, psycopg avisa por stderr de que la deshizo: es lo esperado.
+    logging.getLogger("psycopg").addHandler(logging.NullHandler())

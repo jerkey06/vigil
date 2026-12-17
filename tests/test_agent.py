@@ -162,7 +162,8 @@ def test_a_failed_turn_leaves_no_trace_in_the_history(monkeypatch):
 
 def test_reports_never_overwrite(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    paths = [agent_app._write_new("INC-1-es", "pdf", bytes([n])) for n in range(3)]
+    agent = Agent(NoDb(), "ana", Script())
+    paths = [agent._write_new("INC-1-es", "pdf", bytes([n])) for n in range(3)]
     assert [p.name for p in paths] == ["INC-1-es.pdf", "INC-1-es-2.pdf", "INC-1-es-3.pdf"]
     assert [p.read_bytes() for p in paths] == [b"\0", b"\1", b"\2"]
 

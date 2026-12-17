@@ -397,6 +397,12 @@ saves reports in the current directory without overwriting existing files.
 - **Model:** a model must be configured (`llm.provider` and `llm.model`). Commands still work
   without one.
 - **Files:** the agent opens only paths you typed, exactly as entered.
+- **Interrupting:** press Esc or Ctrl-C while the agent works. The running tool is rolled back as
+  a whole: no half-created case or report is left behind. Anything that had already finished is
+  kept, and you can continue the conversation. Keys typed while the agent works are discarded, so
+  they cannot answer a permission prompt in advance. At the `vigil>` prompt, Ctrl-C ends the session.
+- **Drafts:** text appears while the model writes it. It is a draft: the final answer replaces it,
+  and may differ if VIGIL asked the model to correct it.
 - **Evidence:** if a response cites evidence that does not exist in the case, VIGIL asks the
   model to correct it. If it persists, the session warns you.
 - **Permissions:** read-only queries are allowed. Creating a case, attaching files,

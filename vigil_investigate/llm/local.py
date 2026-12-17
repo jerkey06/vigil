@@ -8,6 +8,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from vigil_investigate.llm.openrouter import OpenRouterProvider, Post, _urllib_post, is_loopback
+from vigil_investigate.llm.stream import OpenStream
 
 DEFAULT_URL = "http://127.0.0.1:11434/v1/chat/completions"
 
@@ -26,6 +27,7 @@ class LocalProvider(OpenRouterProvider):
         max_tokens: int | None = None,
         temperature: float | None = None,
         post: Post = _urllib_post,
+        stream: OpenStream | None = None,
     ) -> None:
         if urlsplit(url).scheme not in ("http", "https"):
             raise ValueError("VIGIL_LOCAL_LLM_URL debe ser una URL http(s)")
@@ -37,6 +39,7 @@ class LocalProvider(OpenRouterProvider):
             temperature=temperature,
             post=post,
             url=url,
+            stream=stream,
         )
         # shortcut: un servidor en otra máquina (o un servicio de Docker por nombre) cuenta
         # como remoto; si hace falta, que el analista lo declare con una lista de hosts.
@@ -47,6 +50,10 @@ class LocalProvider(OpenRouterProvider):
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
         return headers
+
+    def _streaming(self, body: dict[str, Any]) -> None:
+        super()._streaming(body)
+        body["stream_options"] = {"include_usage": True}  # sin esto no informan los tokens
 
     def _routing(self, body: dict[str, Any]) -> None:
         pass  # no hay agregador detrás

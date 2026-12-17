@@ -36,6 +36,8 @@ _DOMAIN = re.compile(r"(?<![\w.@/-])(?:[a-z0-9-]{1,63}\.)+[a-z]{2,63}(?![\w-]|\.
 _ESCAPED = r"(?<=\\[nrtbf])|(?<=\\u[0-9a-f]{4})"
 _TOKEN = re.compile(rf"(?:\b|{_ESCAPED})(?:USER|HOST|EMAIL|IP|DOMAIN)-\d+\b")
 
+_PARTIAL = re.compile(r"[A-Z]+(?:-\d*)?$")
+
 
 def known_entities(conn: Connection, case_id: str) -> dict[str, str]:
     """valor → tipo ("user" o "host") de los usuarios y equipos del caso."""
@@ -137,6 +139,11 @@ class Pseudonymizer:
 
     def restore_text(self, text: str) -> str:
         return _TOKEN.sub(lambda m: self.backward.get(m[0], m[0]), text)
+
+    def restore_partial(self, text: str) -> str:
+        """Un texto que aún se está recibiendo. Retiene el final si puede ser medio seudónimo:
+        USER-1 puede acabar siendo USER-12."""
+        return self.restore_text(_PARTIAL.sub("", text))
 
     def _restore_content(self, content: str) -> str:
         # Un JSON se restaura por valores: "CORP\\ana" debe volver escapado, no roto.
