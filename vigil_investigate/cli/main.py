@@ -20,7 +20,7 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
-from vigil_investigate import i18n, observability
+from vigil_investigate import __version__, i18n, observability
 from vigil_investigate.app import (
     agent,
     captures,
@@ -131,8 +131,23 @@ def _fail(e: Exception) -> None:
     console.print(tr("[red]Error:[/red] {e}", e=e), highlight=False)
 
 
+def _show_version(value: bool) -> None:
+    if value:
+        typer.echo(f"vigil {__version__}")
+        raise typer.Exit()
+
+
 @app.callback(invoke_without_command=True)
-def main(ctx: typer.Context) -> None:
+def main(
+    ctx: typer.Context,
+    # is_eager: responde antes de leer la configuración, aunque esté rota.
+    _version: Annotated[
+        bool,
+        typer.Option(
+            "--version", callback=_show_version, is_eager=True, help="Muestra la versión y sale"
+        ),
+    ] = False,
+) -> None:
     """Carga la configuración e inicia la sesión interactiva por defecto."""
     # Orden: el archivo antes que nada lea el entorno; el llavero antes de observability,
     # para que los logs también oculten los secretos.

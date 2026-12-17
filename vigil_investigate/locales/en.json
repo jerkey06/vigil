@@ -432,5 +432,6 @@
  "Escribiendo…": "Writing…",
  "(Esc o Ctrl-C para interrumpir)": "(Esc or Ctrl-C to interrupt)",
  "Interrumpido. Lo que ya había terminado se conserva.": "Interrupted. Whatever had already finished is kept.",
- "Interrumpido.": "Interrupted."
+ "Interrumpido.": "Interrupted.",
+ "Muestra la versión y sale": "Show the version and exit"
 }
