@@ -1,0 +1,47 @@
+{
+  "kind": "scripted",
+  "model": "guion-manual",
+  "prompt_version": "agent-v4",
+  "responses": [
+    {
+      "tool_calls": [
+        {
+          "name": "investigate_alert",
+          "arguments": {
+            "alert_path": "alert.json",
+            "log_paths": [
+              "auth.log"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "content": "Caso {INC:1} investigado ({EV:1})."
+    },
+    {
+      "tool_calls": [
+        {
+          "name": "set_data_policy",
+          "arguments": {
+            "policy": "remote_pseudonymized"
+          }
+        }
+      ]
+    },
+    {
+      "content": "La política es ahora remota con seudónimos."
+    },
+    {
+      "tool_calls": [
+        {
+          "name": "verify_case",
+          "arguments": {}
+        }
+      ]
+    },
+    {
+      "content": "El caso está íntegro."
+    }
+  ]
+}

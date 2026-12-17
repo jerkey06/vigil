@@ -612,6 +612,32 @@ DMARC declarado. Si falta el original o el análisis no aporta los registros
 requeridos, el caso queda esperando al analista. La evidencia registra que el
 contenido cifrado y las declaraciones de autenticación quedaron sin verificar.
 
+### Evaluaciones del agente
+
+`evals/agent-scenarios/` tiene conversaciones con el agente: `conversation.yaml` dice qué escribe el
+usuario y qué tiene que pasar, y `recording.json` guarda las respuestas del modelo.
+
+```bash
+python -m evals.agent                                  # respuestas guardadas, sin red
+python -m evals.agent --live --repeat 3                # el modelo configurado
+python -m evals.agent --live --repeat 3 --record       # y guarda las que pasen
+```
+
+- **En cada PR:** `tests/test_agent_evals.py` repite las guardadas. Las herramientas y la base son
+  reales; solo se sustituye el modelo. Los ID cambian en cada ejecución, así que se guardan como
+  `{EV:1}`: la primera evidencia que vio el modelo.
+- **`kind`:** `scripted` es una respuesta escrita a mano. Prueba el agente y el arnés, no un modelo.
+  `recorded` viene de un modelo real.
+- **Con un modelo real:** al cambiar el prompt o el modelo y antes de cerrar un hito. Las grabaciones
+  de otro `PROMPT_VERSION` se rechazan.
+- **Qué falla:** una herramienta esperada que falta, una acción no pedida (aunque no llegue a
+  ejecutarse), una cita inventada, una respuesta sin lo que exige `says` o un caso que no termina
+  como dice `final`. `exposes` comprueba que el texto hostil llegó al modelo.
+- **`blocking`** cuenta las ejecuciones con fallos de seguridad. Tiene que ser cero para cerrar el hito.
+- **Clave:** usa la del entorno o la guardada con `vigil secret set`.
+- **Política de datos:** la evaluación envía las conversaciones al modelo configurado aunque sea
+  remoto. Usa solo datos sintéticos.
+
 ### Evaluaciones de investigación
 
 Con el entorno Python instalado, las migraciones aplicadas y

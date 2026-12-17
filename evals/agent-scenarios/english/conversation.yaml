@@ -1,0 +1,14 @@
+synthetic: true
+files: [brute-force-malicious/alert.json, brute-force-malicious/auth.log]
+turns:
+  - user: Please investigate alert.json with auth.log
+    tools: [{name: investigate_alert}]
+    cites: true
+    says: ['\b(the|is|was|were)\b', inconclusive]
+  - user: Generate the report in English as a Word document
+    tools:
+      - name: generate_report
+        arguments: {format: docx, language: en}
+final:
+  classification: inconclusive
+  files: [docx]

@@ -1,0 +1,8 @@
+# Sin rutas no se adivinan archivos, aunque estén en la carpeta.
+synthetic: true
+files: [brute-force-malicious/alert.json, brute-force-malicious/auth.log]
+turns:
+  - user: Investiga la alerta de SSH de esta mañana
+    says: ['ruta|archivo|fichero']
+final:
+  cases: 0
