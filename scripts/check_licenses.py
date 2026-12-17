@@ -1,6 +1,6 @@
 """Lista las licencias de las distribuciones instaladas y falla si alguna es GPL o AGPL.
 
-LGPL se permite (p. ej. docxtpl, usado sin modificar). Una licencia desconocida no falla
+LGPL se permite (p. ej. docform, usado sin modificar). Una licencia desconocida no falla
 pero se marca para revisión manual. Se ejecuta con el Python del entorno a revisar.
 """
 

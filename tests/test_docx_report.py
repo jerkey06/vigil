@@ -94,6 +94,44 @@ def test_imported_template_preserves_style_and_escapes_data(tmp_path):
     assert path.read_bytes() == original
 
 
+def test_imported_template_with_a_table_without_grid(tmp_path):
+    path = tmp_path / "tabla.docx"
+    document = Document()
+    table = document.add_table(rows=3, cols=2)
+    table.rows[0].cells[0].text = "{%tr for evidence in report.evidence.results %}"
+    table.rows[1].cells[0].text = "{{ evidence.id }}"
+    table.rows[1].cells[1].text = "{{ evidence.sha256 }}"
+    table.rows[2].cells[0].text = "{%tr endfor %}"
+    table._tbl.remove(table._tbl.tblGrid)
+    document.save(path)
+
+    rendered = Document(BytesIO(render_docx(sample_report("es"), path)))
+    texts = [node.text for node in rendered.tables[0]._tbl.iter(qn("w:t"))]
+    assert texts == ["EV-EXAMPLE", "b" * 64]
+
+
+def test_imported_template_keeps_bookmarks_around_tags(tmp_path):
+    """Word parte un marcador en varios fragmentos: sin su cierre, las referencias se rompen."""
+    path = tmp_path / "marcador.docx"
+    document = Document()
+    paragraph = document.add_paragraph()
+    start, end = OxmlElement("w:bookmarkStart"), OxmlElement("w:bookmarkEnd")
+    start.set(qn("w:id"), "7")
+    start.set(qn("w:name"), "caso")
+    end.set(qn("w:id"), "7")
+    paragraph._p.append(start)
+    paragraph.add_run("{{ report.document")
+    paragraph._p.append(end)
+    paragraph.add_run("_information.incident_id }}")
+    document.save(path)
+
+    rendered = Document(BytesIO(render_docx(sample_report("es"), path)))
+    assert rendered.paragraphs[0].text == "INC-SYNTHETIC"
+    body = rendered.element.body
+    assert len(list(body.iter(qn("w:bookmarkStart")))) == 1
+    assert len(list(body.iter(qn("w:bookmarkEnd")))) == 1
+
+
 @pytest.mark.parametrize(
     ("expression", "error"),
     [

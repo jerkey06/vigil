@@ -6,8 +6,8 @@ from io import BytesIO
 from pathlib import Path, PurePosixPath
 from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 
-from docx.opc.exceptions import PackageNotFoundError
 from docform import DocxTemplate
+from docx.opc.exceptions import PackageNotFoundError
 from jinja2 import StrictUndefined, Template, TemplateError, nodes
 from jinja2.exceptions import SecurityError
 from jinja2.runtime import LoopContext

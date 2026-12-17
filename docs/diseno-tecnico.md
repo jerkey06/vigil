@@ -29,7 +29,7 @@ Las decisiones priorizan trazabilidad y simplicidad. Las tres primeras son las q
 | D4 | PostgreSQL desde el inicio; `pgvector` solo cuando se implementen casos similares | SQLite | Permisos por rol para proteger el ledger. Costo: requiere Docker en local. |
 | D5 | TShark como único motor PCAP, invocado como subproceso | Combinar Scapy y PyShark | Una sola semántica de disección. Los PCAP de prueba se versionan ya generados, sin depender de Scapy (GPL). |
 | D6 | Esquema interno de eventos basado en un subconjunto de OCSF | OCSF completo o esquema propio | Interoperable sin cargar todo el estándar. |
-| D7 | Un modelo de reporte común con dos renderizadores: ReportLab (PDF) y `docxtpl`/python-docx (DOCX) | Convertir DOCX a PDF | Permite plantillas DOCX institucionales. Costo: mantener dos plantillas. |
+| D7 | Un modelo de reporte común con dos renderizadores: ReportLab (PDF) y `docform`/python-docx (DOCX) | Convertir DOCX a PDF | Permite plantillas DOCX institucionales. Costo: mantener dos plantillas. |
 | D8 | Confianza y severidad calculadas por reglas | Puntaje generado por el LLM | Explicable y estable entre ejecuciones. |
 
 ## 3. Arquitectura
@@ -391,7 +391,7 @@ VIGIL se publicará como código abierto, con licencia Apache-2.0 propuesta: es 
 | --- | --- | --- |
 | [Scapy](https://tracker.debian.org/media/packages/s/scapy/copyright-2.7.0dfsg1-1) | GPL-2.0 | No se importa en el código del proyecto |
 | TShark | GPL | Proceso externo; revisar obligaciones al distribuir la imagen Docker que lo incluya |
-| [docxtpl](https://sources.debian.org/copyright/license/python-docx-template/0.20.2+dfsg-1) | LGPL-2.1 | Dependencia sin modificar |
+| [docform](https://github.com/cvas22/docform/blob/main/LICENSE.txt) | LGPL-2.1 | Dependencia sin modificar |
 | [Reglas de SigmaHQ](https://github.com/SigmaHQ/Detection-Rule-License) | DRL 1.1 | Mostrar el autor de la regla, también en cada coincidencia y reporte |
 | [MITRE ATT&CK](https://attack.mitre.org/resources/legal-and-branding/terms-of-use/) | Uso gratuito, incluso comercial | Incluir el aviso de copyright y la licencia de MITRE |
 
