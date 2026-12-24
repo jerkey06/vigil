@@ -1,7 +1,7 @@
 """Punto de entrada de `vigil` y sus comandos para el analista.
 
 Todo texto que viene de archivos o herramientas se imprime con markup=False: un nombre de
-archivo como "[red]…" no debe cambiar la salida.
+archivo como "[bold]…" no debe cambiar la salida.
 """
 
 import getpass
@@ -16,7 +16,6 @@ from tempfile import TemporaryDirectory
 from typing import Annotated, Literal
 
 import typer
-from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
@@ -47,6 +46,7 @@ from vigil_investigate.app import (
 from vigil_investigate.app import timeline as timeline_app
 from vigil_investigate.app import verify as verify_app
 from vigil_investigate.branding import DESCRIPTOR, NAME, TAGLINE
+from vigil_investigate.cli import theme
 from vigil_investigate.cli.activity import Activity
 from vigil_investigate.domain.models import Classification, Confidence, DataPolicy, Severity
 from vigil_investigate.i18n import N_, tr
@@ -85,7 +85,7 @@ secret_app = typer.Typer(help="Claves de API y otros secretos en el llavero del 
 app.add_typer(secret_app, name="secret")
 config_app = typer.Typer(help="Ajustes de config.toml: ver, cambiar o editar tras instalar.")
 app.add_typer(config_app, name="config")
-console = Console()
+console = theme.VigilConsole()
 
 ERRORS = (LookupError, RuntimeError, ValueError, OSError)
 # Controles (salvo salto de línea y tabulador) y marcas de dirección del texto.
@@ -128,7 +128,7 @@ def _analyst() -> str:
 
 
 def _fail(e: Exception) -> None:
-    console.print(tr("[red]Error:[/red] {e}", e=e), highlight=False)
+    console.print(Text.assemble((tr("Error:"), "error"), f" {e}"))
 
 
 def _show_version(value: bool) -> None:
@@ -166,6 +166,7 @@ def main(
             if ctx.invoked_subcommand == "config":
                 _warn(str(e))
     i18n.set_language(get_env("VIGIL_LANGUAGE"))
+    console.apply(get_env("VIGIL_THEME"))
     if resume and ctx.invoked_subcommand is not None:
         _fail(ValueError(tr("--continue abre la sesión: no se combina con un comando")))
         raise typer.Exit(2)
@@ -249,16 +250,16 @@ class Session:
         if case_id is None:
             console.print(tr("No hay ninguna conversación que reanudar."), markup=False)
             return
-        console.print(tr("Caso activo: {case_id}", case_id=case_id), style="dim", markup=False)
+        console.print(tr("Caso activo: {case_id}", case_id=case_id), style="muted", markup=False)
         last = self.agent.last_exchange()
         if last is None:
             console.print(
                 tr("La conversación guardada no puede salir con la política actual del caso."),
-                style="yellow",
+                style="warn",
                 markup=False,
             )
             return
-        console.print(_plain(f"vigil> {last[0]}"), style="dim", highlight=False)
+        console.print(_plain(f"vigil> {last[0]}"), style="muted", highlight=False)
         console.print(_plain(last[1]), highlight=False)
 
     def talk(self, text: str) -> None:
@@ -286,14 +287,14 @@ class Session:
         finally:
             if self.case_id != before:
                 console.print(
-                    tr("Caso activo: {case_id}", case_id=self.case_id), style="dim", markup=False
+                    tr("Caso activo: {case_id}", case_id=self.case_id), style="muted", markup=False
                 )
         if reply.text or not reply.interrupted:
             console.print(_plain(reply.text or tr("(sin texto)")), highlight=False)
         if reply.interrupted:
             console.print(
                 tr("Interrumpido. Lo que ya había terminado se conserva."),
-                style="yellow",
+                style="warn",
                 markup=False,
             )
         if reply.unknown_citations:
@@ -302,7 +303,7 @@ class Session:
                     "⚠ La respuesta cita evidencias que no existen en el caso: {ids}",
                     ids=", ".join(reply.unknown_citations),
                 ),
-                style="yellow",
+                style="warn",
                 markup=False,
             )
 
@@ -463,7 +464,7 @@ def session(resume: bool = False) -> None:
         raise typer.Exit(2) from None
     s = Session(ws)
     console.print(tr("{name} — sesión interactiva. /ayuda lista los comandos.", name=NAME))
-    console.print(TAGLINE, style="dim", markup=False)
+    console.print(TAGLINE, style="muted", markup=False)
     try:
         if resume:
             try:
@@ -472,7 +473,7 @@ def session(resume: bool = False) -> None:
                 _fail(e)
         while True:
             try:
-                line = console.input("[bold]vigil>[/bold] ")
+                line = console.input("[accent]vigil>[/accent] ")
             except (EOFError, KeyboardInterrupt):
                 console.print()
                 break
@@ -480,7 +481,7 @@ def session(resume: bool = False) -> None:
                 if not s.handle(line):
                     break
             except KeyboardInterrupt:  # un comando con /: su transacción se deshizo
-                console.print(tr("Interrumpido."), style="yellow", markup=False)
+                console.print(tr("Interrumpido."), style="warn", markup=False)
     finally:
         ws.close()
 
@@ -492,7 +493,7 @@ def _plain(text: str) -> Text:
 
 def _confirm(question: str) -> bool:
     """Permiso para una acción del agente. Enter, Ctrl-C o el fin de la entrada son un no."""
-    console.print(_plain(f"? {question}"), style="yellow")
+    console.print(_plain(f"? {question}"), style="warn")
     try:
         answer = console.input(tr("  ¿Lo autorizas? (s/N) "), markup=False)
     except (EOFError, KeyboardInterrupt):
@@ -509,33 +510,39 @@ def _show_destination(to: agent.Destination) -> None:
         where = tr("sale a {host}, con seudónimos", host=host)
     else:
         where = tr("sale a {host}, sin seudónimos", host=host)
-    console.print(_plain(f"→ {to.model} · {where}"), style="yellow" if to.remote else "dim")
+    console.print(
+        _plain(f"{theme.ARROW} {to.model} · {where}"), style="warn" if to.remote else "muted"
+    )
 
 
 def _show_agent_tool(name: str, error: str | None) -> None:
     # El nombre lo propone el modelo y el error puede incluir datos de un archivo.
     status = tr("error: {error}", error=error) if error else "ok"
-    console.print(_plain(f"● {name} → {status}"), style="red" if error else "green")
+    line = f"{theme.BULLET} {name} {theme.ARROW} {status}"
+    console.print(_plain(line), style="error" if error else "ok")
 
 
 def _show_tool(name: str, r) -> None:
-    color = "green" if r.status == "ok" else "yellow" if r.tool_run_id else "red"
+    style = "ok" if r.status == "ok" else "warn" if r.tool_run_id else "error"
     run = r.tool_run_id or tr("rechazada")
-    console.print(f"[{color}]●[/{color}] {name} → {r.status} ({run})", highlight=False)
+    console.print(
+        f"[{style}]{theme.BULLET}[/{style}] {name} {theme.ARROW} {r.status} ({run})",
+        highlight=False,
+    )
     for key, value in r.summary.items():
         console.print(f"    {key}: {value}", markup=False)
     for ev in r.evidence_ids:
         console.print(tr("    evidencia {ev}", ev=ev), markup=False)
     for lim in r.limitations:
-        console.print(f"    ⚠ {lim}", markup=False)
+        console.print(f"    {theme.WARN} {lim}", markup=False)
 
 
 def _show_report(report: verify_app.VerifyReport) -> None:
     if report.ok:
         console.print(
+            f"[ok]{theme.OK}[/ok]",
             tr(
-                "[green]✓[/green] {case_id}: íntegro "
-                "({ledger_entries} entradas del ledger, {artifacts} artefactos)",
+                "{case_id}: íntegro ({ledger_entries} entradas del ledger, {artifacts} artefactos)",
                 case_id=report.case_id,
                 ledger_entries=report.ledger_entries,
                 artifacts=report.artifacts,
@@ -558,11 +565,12 @@ def _show_report(report: verify_app.VerifyReport) -> None:
             )
     else:
         console.print(
+            f"[error]{theme.FAIL}[/error]",
             tr(
-                "[red]✗[/red] {case_id}: {problems} problema(s)",
+                "{case_id}: {problems} problema(s)",
                 case_id=report.case_id,
                 problems=len(report.problems),
-            )
+            ),
         )
         for p in report.problems:
             console.print(f"  - {p}", markup=False)
@@ -1228,7 +1236,7 @@ def llm(
         Text(
             f"{response.provider}/{response.model}{via} · {u.input_tokens} + "
             f"{u.output_tokens} tokens · {cost}",
-            style="dim",
+            style="muted",
         ),
         highlight=False,
     )
@@ -1490,7 +1498,7 @@ def secret_list() -> None:
 
 
 def _warn(message: str) -> None:
-    console.print(tr("[yellow]Aviso:[/yellow] {message}", message=message), highlight=False)
+    console.print(Text.assemble((tr("Aviso:"), "warn"), f" {message}"))
 
 
 def _split(text: str | None) -> list[str] | None:
@@ -1811,6 +1819,8 @@ def _set_config(key: str, value: str) -> None:
     path, shadowed = config.set_value(key, value)
     if key == "general.language" and not shadowed:
         i18n.set_language(value)
+    if key == "ui.theme" and not shadowed:
+        console.apply(value)
     console.print(tr("{key} guardado en {path}.", key=key, path=path), markup=False)
     if shadowed:
         _warn(
@@ -1884,11 +1894,7 @@ def config_edit() -> None:
 
 # --- Diagnóstico (H6-07) ---
 
-_CHECK_MARK = {
-    "ok": N_("[green]ok   [/green]"),
-    "aviso": N_("[yellow]aviso[/yellow]"),
-    "fallo": N_("[red]fallo[/red]"),
-}
+_CHECK_MARK = {"ok": N_("ok"), "aviso": N_("aviso"), "fallo": N_("fallo")}
 
 
 @app.command()
@@ -1903,9 +1909,10 @@ def doctor(
     """
     checks = doctor_app.run(online=check)
     for c in checks:
-        console.print(f"{tr(_CHECK_MARK[c.status])} {c.name}: {c.detail}", highlight=False)
+        mark = (f"{tr(_CHECK_MARK[c.status]):<5}", theme.STATUS[c.status])
+        console.print(Text.assemble(mark, f" {c.name}: {c.detail}"))
         if c.fix and c.status != "ok":
-            console.print(f"{'':6}→ {c.fix}", markup=False, highlight=False)
+            console.print(f"{'':6}{theme.ARROW} {c.fix}", markup=False, highlight=False)
     failed = sum(c.status == "fallo" for c in checks)
     warned = sum(c.status == "aviso" for c in checks)
     console.print(
