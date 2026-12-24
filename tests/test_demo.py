@@ -44,7 +44,7 @@ def test_first_run_launches_init(cfg, monkeypatch):
     calls = []
     monkeypatch.setattr(cli_main, "_interactive", lambda: True)
     monkeypatch.setattr(cli_main, "init", lambda: calls.append("init"))
-    monkeypatch.setattr(cli_main, "session", lambda: calls.append("session"))
+    monkeypatch.setattr(cli_main, "session", lambda resume: calls.append("session"))
     res = CliRunner().invoke(app, [])
     assert res.exit_code == 0, res.output
     assert "Primera vez con VIGIL" in res.output
@@ -63,7 +63,7 @@ def test_configured_or_compose_installs_open_the_session(cfg, monkeypatch):
     calls = []
     monkeypatch.setattr(cli_main, "_interactive", lambda: True)
     monkeypatch.setattr(cli_main, "init", lambda: calls.append("init"))
-    monkeypatch.setattr(cli_main, "session", lambda: calls.append("session"))
+    monkeypatch.setattr(cli_main, "session", lambda resume: calls.append("session"))
     monkeypatch.setenv("VIGIL_DATABASE_URL", "postgresql+psycopg://u:p@db/vigil")  # Compose
     assert CliRunner().invoke(app, []).exit_code == 0
     monkeypatch.setenv("VIGIL_DATABASE_URL", "")

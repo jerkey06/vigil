@@ -147,6 +147,10 @@ def main(
             "--version", callback=_show_version, is_eager=True, help="Muestra la versión y sale"
         ),
     ] = False,
+    resume: Annotated[
+        bool,
+        typer.Option("--continue", "-c", help="Reanuda la última conversación en su caso"),
+    ] = False,
 ) -> None:
     """Carga la configuración e inicia la sesión interactiva por defecto."""
     # Orden: el archivo antes que nada lea el entorno; el llavero antes de observability,
@@ -162,6 +166,9 @@ def main(
             if ctx.invoked_subcommand == "config":
                 _warn(str(e))
     i18n.set_language(get_env("VIGIL_LANGUAGE"))
+    if resume and ctx.invoked_subcommand is not None:
+        _fail(ValueError(tr("--continue abre la sesión: no se combina con un comando")))
+        raise typer.Exit(2)
     if ctx.invoked_subcommand is None:
         if _first_run():
             if not _interactive():
@@ -172,7 +179,7 @@ def main(
             )
             init()
             return
-        session()
+        session(resume)
 
 
 def _interactive() -> bool:
@@ -236,6 +243,23 @@ class Session:
         except ERRORS as e:
             _fail(e)
         return True
+
+    def resume(self) -> None:
+        case_id = self.agent.resume()
+        if case_id is None:
+            console.print(tr("No hay ninguna conversación que reanudar."), markup=False)
+            return
+        console.print(tr("Caso activo: {case_id}", case_id=case_id), style="dim", markup=False)
+        last = self.agent.last_exchange()
+        if last is None:
+            console.print(
+                tr("La conversación guardada no puede salir con la política actual del caso."),
+                style="yellow",
+                markup=False,
+            )
+            return
+        console.print(_plain(f"vigil> {last[0]}"), style="dim", highlight=False)
+        console.print(_plain(last[1]), highlight=False)
 
     def talk(self, text: str) -> None:
         self.agent.analyst = _analyst()  # /config puede haberlo cambiado
@@ -431,7 +455,7 @@ class Session:
             _set_config(key, value.strip().strip("\"'"))
 
 
-def session() -> None:
+def session(resume: bool = False) -> None:
     try:
         ws = workspace.Workspace.from_env()
     except ERRORS as e:
@@ -441,6 +465,11 @@ def session() -> None:
     console.print(tr("{name} — sesión interactiva. /ayuda lista los comandos.", name=NAME))
     console.print(TAGLINE, style="dim", markup=False)
     try:
+        if resume:
+            try:
+                s.resume()
+            except ERRORS as e:
+                _fail(e)
         while True:
             try:
                 line = console.input("[bold]vigil>[/bold] ")
