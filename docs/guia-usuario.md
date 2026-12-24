@@ -450,7 +450,16 @@ saves reports in the current directory without overwriting existing files.
 - **Data policy:** the active case's policy determines whether the model can receive the
   conversation. Without an open case, and for cases opened by the agent, `general.data_policy`
   applies. With `local`, a remote provider such as OpenRouter is blocked.
-- **Case changes:** a conversation about one case is not passed to another case.
+- **Case changes:** a conversation about one case is not passed to another case. Each case keeps
+  its own, and opening the case again recovers it.
+- **Resuming:** `vigil --continue` (or `-c`) reopens the case of your last conversation and shows
+  the last exchange. If the case's data policy is now more open than the one the conversation was
+  written under, it is not recovered.
+- **Long conversations:** the last 10 messages are kept. Once a case has used 70% of
+  `limits.max_tokens`, a long history is replaced by a summary written by the model.
+- **Where it is stored:** the conversation, including what the agent read from the case, is saved
+  in the database with real values and is part of backups. Recognizable passwords and keys are
+  redacted.
 
 - **Activity log:** With a case open, your request and every tool the agent uses are recorded in the case ledger: what it did, the arguments, whether you authorized it, and how it ended, including rejected actions. Recognizable passwords and keys are redacted, but do not enter secrets in chat; the ledger cannot be deleted.
 

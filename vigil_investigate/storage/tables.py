@@ -302,3 +302,15 @@ technique_mapping = sa.Table(
         ["attack_technique.version", "attack_technique.technique_id"],
     ),
 )
+
+# Conversación con el agente, una por caso, para reanudarla (H6-17). No es evidencia: se
+# reescribe en cada mensaje. data_policy es la política con la que se escribió (H6-13).
+chat_history = sa.Table(
+    "chat_history",
+    metadata,
+    sa.Column("investigation_id", sa.ForeignKey("investigation.id"), primary_key=True),
+    sa.Column("analyst", sa.String(128), nullable=False),
+    sa.Column("data_policy", _enum(DataPolicy, "data_policy"), nullable=False),
+    sa.Column("turns", JSONB, nullable=False),  # lista de turnos; cada uno, lista de mensajes
+    _ts("updated_at"),
+)

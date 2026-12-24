@@ -266,7 +266,8 @@ def test_history_does_not_cross_to_another_case(ws, conn):
     agent.case_id = local
     script.steps = ["nada"]
     agent.ask("¿qué sabes?")
-    assert [m.role for m in script.seen[-1]] == ["system", "user"]
+    sent = _text(script.seen[-1])
+    assert "EQUIPO-LOCAL" in sent and f"abre {remote}" not in sent  # recupera solo lo suyo
 
 
 def test_history_from_before_the_case_is_kept_only_under_the_same_policy(ws, conn):

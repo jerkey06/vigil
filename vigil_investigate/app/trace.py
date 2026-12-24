@@ -62,13 +62,13 @@ def _clean(text: str) -> str:
     return redact(text.replace("\x00", "")).encode("utf-8", "replace").decode("utf-8")
 
 
-def _clean_value(value: Any) -> Any:
+def clean_value(value: Any) -> Any:
     if isinstance(value, str):
         return _clean(value)
     if isinstance(value, dict):
-        return {_clean(str(k)): _clean_value(v) for k, v in value.items()}
+        return {_clean(str(k)): clean_value(v) for k, v in value.items()}
     if isinstance(value, list):
-        return [_clean_value(v) for v in value]
+        return [clean_value(v) for v in value]
     return value
 
 
@@ -104,7 +104,7 @@ def record_action(
     error: str | None = None,
 ) -> None:
     # Texto y no objeto: los argumentos los propone el modelo y el ledger no admite floats.
-    encoded = json.dumps(_clean_value(arguments), sort_keys=True, ensure_ascii=False)
+    encoded = json.dumps(clean_value(arguments), sort_keys=True, ensure_ascii=False)
     action = _Action(
         request_seq=request_seq,
         tool=_clean(tool)[:100],

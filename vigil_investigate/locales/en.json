@@ -433,5 +433,9 @@
  "(Esc o Ctrl-C para interrumpir)": "(Esc or Ctrl-C to interrupt)",
  "Interrumpido. Lo que ya había terminado se conserva.": "Interrupted. Whatever had already finished is kept.",
  "Interrumpido.": "Interrupted.",
- "Muestra la versión y sale": "Show the version and exit"
+ "Muestra la versión y sale": "Show the version and exit",
+ "Reanuda la última conversación en su caso": "Resume the last conversation in its case",
+ "--continue abre la sesión: no se combina con un comando": "--continue opens the session: it cannot be combined with a command",
+ "No hay ninguna conversación que reanudar.": "There is no conversation to resume.",
+ "La conversación guardada no puede salir con la política actual del caso.": "The saved conversation cannot be sent under the case's current data policy."
 }
