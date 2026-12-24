@@ -139,7 +139,9 @@ class Activity:
     def _render(self) -> Group:
         hint = tr("(Esc o Ctrl-C para interrumpir)")
         # El spinner se crea aquí, pero gira con el reloj de la consola.
-        spinner = Spinner("dots", Text.assemble(self._clean(self._label), " ", (hint, "dim")))
+        # Cualquier Console vale en las pruebas; la de la CLI sabe si puede dibujar los puntos.
+        frames = getattr(self._console, "spinner", "dots")
+        spinner = Spinner(frames, Text.assemble(self._clean(self._label), " ", (hint, "muted")))
         spinner.start_time = 0.0
         if not self._text:
             return Group(spinner)
@@ -147,4 +149,4 @@ class Activity:
         room = max(self._console.height - 4, 1)
         tail = self._clean(self._text[-room * self._console.width :])
         lines = tail.wrap(self._console, self._console.width)[-room:]
-        return Group(*[Text(line.plain, style="dim") for line in lines], spinner)
+        return Group(*[Text(line.plain, style="muted") for line in lines], spinner)

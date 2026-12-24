@@ -176,7 +176,7 @@ are required.
 | `VIGIL_API_TOKEN` | Local API token (§8) |
 | `VIGIL_LOG_LEVEL`, `VIGIL_LOG_FILE` | Structured logs (`WARNING` and stderr by default) |
 | `VIGIL_LANGUAGE` | Interface language and default report language: `es` (default) or `en` |
-| `VIGIL_THEME` | Appearance: `auto`, `dark`, `light`, or `plain` (no color); supported with H6-20 |
+| `VIGIL_THEME` | Appearance: `auto`, `dark`, `light`, or `plain` (no color). `NO_COLOR` always disables color; terminals without Unicode get ASCII symbols |
 
 API keys are never stored in the database or written to logs.
 
